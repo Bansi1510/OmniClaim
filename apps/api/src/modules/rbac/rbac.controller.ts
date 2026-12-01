@@ -32,7 +32,7 @@ export class RbacController {
   @Get('permissions/master')
   @RequirePermissions('rbac:roles_create')
   @ApiOperation({ summary: 'List all permissions (Permission Master)' })
-  async getPermissions() {
+  async getMasterPermissions() {
     return this.rbacService.listAllPermissions();
   }
 
@@ -81,8 +81,14 @@ export class RbacController {
 
   @Get('permissions')
   @ApiOperation({ summary: 'List all granular system permissions grouped by Module (for Accordion Rights view)' })
-  async getGroupedPermissions() {
+  async getPermissions() {
     return this.rbacService.listGroupedPermissions();
+  }
+
+  @Get('modules')
+  @ApiOperation({ summary: 'Return hierarchical Group -> Module -> Right tree from ModuleMaster' })
+  async getModules() {
+    return this.rbacService.listModuleHierarchy();
   }
 
   @Get('roles/:id/permissions')

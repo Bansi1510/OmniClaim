@@ -260,7 +260,7 @@ export class AuditService {
           if (!entityId) return null;
           const r = await this.prisma.role.findUnique({
             where: { id: entityId },
-            include: { permissions: { include: { permission: { select: { slug: true } } } } },
+            include: { permissions: { include: { moduleMaster: { select: { slug: true } } } } },
           });
           if (r) {
             record = {
@@ -269,7 +269,7 @@ export class AuditService {
               slug: r.slug,
               description: r.description,
               isSystem: r.isSystem,
-              permissionSlugs: r.permissions.map((p) => p.permission.slug).sort(),
+              permissionSlugs: r.permissions.map((p) => p.moduleMaster?.slug).filter(Boolean).sort(),
             };
           }
           break;
@@ -290,7 +290,7 @@ export class AuditService {
           if (entityId) record = await this.prisma.dynamicMenuItem.findUnique({ where: { id: entityId } });
           break;
         case 'Permission':
-          if (entityId) record = await this.prisma.permission.findUnique({ where: { id: entityId } });
+          if (entityId) record = await this.prisma.moduleMaster.findUnique({ where: { id: entityId } });
           break;
         case 'SystemSetting':
           if (entityId) {

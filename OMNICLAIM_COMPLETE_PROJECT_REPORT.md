@@ -22,7 +22,7 @@
 
 | Workspace / Package | Path | Tech Stack & Responsibilities |
 | :--- | :--- | :--- |
-| **Web Portal** | `apps/web` | **Next.js 15.1.6** (App Router, `17` routes), **React 19**, Tailwind CSS 3.4 (`postcss.config.js`, Light default + Light/Dark navbar toggle), Radix UI, `lucide-react`, `@tanstack/react-table` v8.11 (`5, 10, 25, 50, All` pagination). |
+| **Web Portal** | `apps/web` | **Next.js 15.1.6** (App Router, `25` routes), **React 19**, Tailwind CSS 3.4 (`postcss.config.js`, Light default + Light/Dark navbar toggle), Radix UI, `lucide-react`, `@tanstack/react-table` v8.11 (`5, 10, 25, 50, All` pagination). |
 | **Core Backend API** | `apps/api` | **NestJS 10.4**, Prisma Client, **PostgreSQL 16 + `pgvector`**, **Redis 7** (with memory fallback), `decimal.js`, `@nestjs/swagger` (OpenAPI `/api/docs`), `class-validator`/`class-transformer`, Jest (`9` suites / `54` tests passing). |
 | **AI Inference Service** | `apps/ai-service` | **Python FastAPI 0.115+**, Uvicorn, Pydantic v2, **YOLOv8**, **PaddleOCR**, OpenCV, `imagehash` (64-bit pHash), 512-d embeddings, HMAC-SHA256 webhook callbacks *(not executed locally when Python is absent)*. |
 | **Mobile App** | `apps/mobile` | **Expo ~52.0.0**, **React Native 0.76.2**, `expo-camera`, `expo-location`, `expo-sensors` (gyroscope), offline evidence queue, sensor telemetry. |

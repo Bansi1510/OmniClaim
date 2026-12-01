@@ -308,6 +308,25 @@ export class ClaimsController {
     return this.claimsService.createSupplement(id, dto, user.id);
   }
 
+  @Patch(':id/supplements/:supplementId/review')
+  @RequirePermissions('claims:approve')
+  @ApiOperation({ summary: 'Review, approve, or reject a claim supplement or dispute' })
+  async reviewSupplement(
+    @Param('id') id: string,
+    @Param('supplementId') supplementId: string,
+    @Body()
+    body: {
+      status: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+      approvedAmount?: number;
+      resolutionNotes?: string;
+      internalComments?: string;
+      reviewDeadline?: string;
+    },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.claimsService.reviewSupplement(id, supplementId, body, user.id);
+  }
+
   @Post(':id/reopen')
   @RequirePermissions('claims:approve')
   @ApiOperation({ summary: 'Reopen a SETTLED or REJECTED claim via FSM with OCC lock check' })

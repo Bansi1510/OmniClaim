@@ -9,6 +9,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ThemeService } from './theme.service';
 import { UpdateThemeDto } from './dto/theme.dto';
 import { DynamicPermissionsGuard } from '../../common/guards/dynamic-permissions.guard';
+import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Theme & Appearance')
 @ApiBearerAuth()

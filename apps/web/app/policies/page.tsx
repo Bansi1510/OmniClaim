@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, AUTH_CHANGED_EVENT } from '@/lib/api-client';
+import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import { ShieldCheck, Plus, RefreshCw, Ban, Edit3, CreditCard } from 'lucide-react';
 
 export default function PoliciesPortfolioPage() {
+  const { isBackendConnected } = useDynamicStore();
   const [policies, setPolicies] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +34,13 @@ export default function PoliciesPortfolioPage() {
 
   useEffect(() => {
     loadData();
+  }, [loadData, isBackendConnected]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => loadData();
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [loadData]);
 
   const handleRenew = async (policy: any) => {

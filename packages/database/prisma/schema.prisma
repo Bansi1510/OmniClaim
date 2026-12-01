@@ -13,40 +13,52 @@ generator client {
 // 1. DYNAMIC RUNTIME RBAC DOMAIN
 // ==========================================
 
-model Permission {
+model ModuleMaster {
   id          String           @id @default(uuid())
-  slug        String           @unique // e.g. "claims:approve", "ledger:post", "rbac:manage"
-  groupName   String           @default("Operations")
-  module      String           // e.g. "CLAIMS", "LEDGER", "RBAC", "FRAUD", "AUDIT"
-  displayName String           // New: Human readable name
-  description String
+  name        String           // e.g. "User Management", "Add User"
+  slug        String?          @unique // e.g. "rbac:users_create"
+  type        String           @default("1") // "1"=Group, "2"=Module, "3"=Right
+  parentId    String?
+  parent      ModuleMaster?    @relation("ModuleHierarchy", fields: [parentId], references: [id])
+  children    ModuleMaster[]   @relation("ModuleHierarchy")
+  level       Int              @default(1)
+  icon        String?
+  route       String?
+  label       String?
+  description String?
+  status      String           @default("1") // "1" or "0"
   roles       RolePermission[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  @@index([module])
+  @@index([parentId])
+  @@index([type])
 }
 
 model Role {
-  id          String           @id @default(uuid())
-  name        String           @unique // e.g. "Senior Claims Adjuster"
-  slug        String           @unique
-  description String
-  isSystem    Boolean          @default(false) // System-critical roles protected from deletion
-  permissions RolePermission[]
-  users       UserRole[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id            String           @id @default(uuid())
+  name          String           @unique // e.g. "Senior Claims Adjuster"
+  slug          String           @unique
+  description   String
+  level         Int              @default(10) // Hierarchy level (lower = higher authority)
+  isSystemAdmin Boolean          @default(false)
+  isAdmin       Boolean          @default(false)
+  systemDefault Boolean          @default(false)
+  isSystem      Boolean          @default(false) // System-critical roles protected from deletion
+  permissions   RolePermission[]
+  users         UserRole[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 }
 
 model RolePermission {
-  roleId       String
-  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permissionId String
-  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  roleId         String
+  role           Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  moduleMasterId String
+  moduleMaster   ModuleMaster @relation(fields: [moduleMasterId], references: [id], onDelete: Cascade)
 
-  @@id([roleId, permissionId])
-  @@index([permissionId])
+  @@id([roleId, moduleMasterId])
+  @@index([moduleMasterId])
 }
 
 model User {
@@ -242,9 +254,14 @@ model ClaimSupplement {
   status          String   @default("OPEN") // "OPEN" | "UNDER_REVIEW" | "APPROVED" | "REJECTED"
   requestedAmount Decimal  @default(0.00) @db.Decimal(12, 2)
   approvedAmount  Decimal? @db.Decimal(12, 2)
-  reason          String
-  resolutionNotes String?
-  createdById     String
+  reason                 String
+  resolutionNotes        String?
+  reviewerId             String?
+  reviewDeadline         DateTime?
+  internalComments       String?
+  resolvedAt             DateTime?
+  assessmentSnapshotJson Json?
+  createdById            String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -349,13 +366,35 @@ model BillLineItem {
   rawDescription String
   partType       VehiclePartType?
   materialType   MaterialType?
-  isLabor        Boolean             @default(false)
-  claimedCost    Decimal             @db.Decimal(12, 2)
+  isLabor            Boolean             @default(false)
+  quantity           Int                 @default(1)
+  unitPrice          Decimal             @default(0.00) @db.Decimal(12, 2)
+  laborCharge        Decimal             @default(0.00) @db.Decimal(12, 2)
+  taxAmount          Decimal             @default(0.00) @db.Decimal(12, 2)
+  depreciationAmount Decimal             @default(0.00) @db.Decimal(12, 2)
+  aiVerifiedAmount   Decimal?            @db.Decimal(12, 2)
+  claimedCost        Decimal             @db.Decimal(12, 2)
   ocrConfidence  Float
   reconciledItem ReconciledLineItem?
   createdAt      DateTime            @default(now())
 
   @@index([billDocumentId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  roleSlug  String?
+  type      String
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  dedupKey  String?  @unique
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
 }
 
 // ==========================================

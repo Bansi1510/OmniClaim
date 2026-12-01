@@ -17,6 +17,7 @@ import { StpModule } from './modules/stp/stp.module';
 import { WebhookModule } from './modules/webhooks/webhook.module';
 import { PolicyApplicationsModule } from './modules/policy-applications/policy-applications.module';
 import { ThemeModule } from './modules/theme/theme.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { ThemeModule } from './modules/theme/theme.module';
     WebhookModule,
     PolicyApplicationsModule,
     ThemeModule,
+    NotificationsModule,
   ],
 })
 export class AppModule implements NestModule {

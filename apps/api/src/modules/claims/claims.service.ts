@@ -3,12 +3,14 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClaimFsmService } from '../fsm/claim-fsm.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreateClaimDto,
   UpdateClaimDto,
@@ -28,6 +30,7 @@ export class ClaimsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fsmService: ClaimFsmService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -431,6 +434,65 @@ export class ClaimsService {
 
       return supplement;
     });
+  }
+
+  async reviewSupplement(
+    claimId: string,
+    supplementId: string,
+    dto: {
+      status: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
+      approvedAmount?: number;
+      resolutionNotes?: string;
+      internalComments?: string;
+      reviewDeadline?: string;
+    },
+    reviewerId: string,
+  ) {
+    const existing = await this.prisma.claimSupplement.findFirst({
+      where: { id: supplementId, claimId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Supplement/dispute ${supplementId} not found on claim ${claimId}.`);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const sup = await tx.claimSupplement.update({
+        where: { id: supplementId },
+        data: {
+          status: dto.status,
+          reviewerId,
+          ...(dto.approvedAmount !== undefined ? { approvedAmount: dto.approvedAmount } : {}),
+          ...(dto.resolutionNotes !== undefined ? { resolutionNotes: dto.resolutionNotes } : {}),
+          ...(dto.internalComments !== undefined ? { internalComments: dto.internalComments } : {}),
+          ...(dto.reviewDeadline ? { reviewDeadline: new Date(dto.reviewDeadline) } : {}),
+          ...(dto.status === 'APPROVED' || dto.status === 'REJECTED' ? { resolvedAt: new Date() } : {}),
+        },
+      });
+
+      await tx.claimAuditLog.create({
+        data: {
+          claimId,
+          userId: reviewerId,
+          action: `SUPPLEMENT_${dto.status}`,
+          fieldName: 'supplements',
+          oldValue: existing.status,
+          newValue: `${dto.status}${dto.approvedAmount !== undefined ? ` ($${dto.approvedAmount})` : ''}`,
+        },
+      });
+
+      return sup;
+    });
+
+    await this.notifications?.create({
+      userId: existing.createdById,
+      type: `SUPPLEMENT_${dto.status}`,
+      title: `${existing.type} ${dto.status}`,
+      message: `Your ${existing.type.toLowerCase()} on claim ${claimId} was marked ${dto.status}.`,
+      linkUrl: `/claims/${claimId}`,
+      dedupKey: `sup-${supplementId}-${dto.status}`,
+    });
+
+    return updated;
   }
 
   async reopenClaim(claimId: string, dto: ReopenClaimDto, userId: string) {

@@ -8,6 +8,8 @@ import {
   TOKEN_STORAGE_KEY,
   REFRESH_TOKEN_STORAGE_KEY,
   SESSION_STORAGE_KEY,
+  AUTH_EXPIRED_EVENT,
+  AUTH_CHANGED_EVENT,
 } from '@/lib/api-client';
 
 export interface LoginResult {
@@ -26,6 +28,7 @@ export interface UserPermissionContextType {
   userName: string;
   activeRole: string;
   isAuthenticated: boolean;
+  authInitialized: boolean;
   isSystemAdmin: boolean;
   isMasterLogin: boolean;
   bypassAllPermissions: boolean;
@@ -80,50 +83,126 @@ interface PersistedSession {
   mustChangePassword?: boolean;
 }
 
-const DEFAULT_SESSION: PersistedSession = {
-  userId: 'u-1',
-  username: 'superadmin',
-  userEmail: 'admin@omniclaim.internal',
-  userName: 'Chief Enterprise Admin',
-  activeRole: 'SUPER_ADMIN',
+const UNAUTHENTICATED_SESSION: PersistedSession = {
+  userId: '',
+  username: '',
+  userEmail: '',
+  userName: '',
+  activeRole: '',
   isMasterLogin: false,
-  bypassAllPermissions: true,
-  isAuthenticated: true,
+  bypassAllPermissions: false,
+  isAuthenticated: false,
   mustChangePassword: false,
 };
+
+function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
 
 const PermissionsContext = createContext<UserPermissionContextType | undefined>(undefined);
 
 export function PermissionsProvider({ children }: { children: ReactNode }) {
   const store = useDynamicStore();
-  const [session, setSession] = useState<PersistedSession>(DEFAULT_SESSION);
+  const [session, setSession] = useState<PersistedSession>(UNAUTHENTICATED_SESSION);
+  const [authInitialized, setAuthInitialized] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+
+    const hydrateFromStorage = () => {
       try {
-        const saved = localStorage.getItem(SESSION_STORAGE_KEY);
-        if (saved) {
-          setSession(JSON.parse(saved) as PersistedSession);
+        const accessToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+        const refreshToken = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+
+        if (!accessToken && !refreshToken) {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          setSession(UNAUTHENTICATED_SESSION);
+          setAuthInitialized(true);
           return;
         }
+
+        const payload = accessToken ? decodeJwtPayload(accessToken) : null;
+        const isExpired = payload?.exp ? payload.exp < Math.floor(Date.now() / 1000) : false;
+
+        // If access token is valid, trust its cryptographically signed claims over stale localStorage session!
+        if (payload?.sub && !isExpired) {
+          const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+          const saved = savedRaw ? (JSON.parse(savedRaw) as Partial<PersistedSession>) : {};
+          const synced: PersistedSession = {
+            userId: String(payload.sub),
+            username: String(payload.username || saved.username || ''),
+            userEmail: String(payload.email || saved.userEmail || ''),
+            userName: String(payload.fullName || saved.userName || payload.username || ''),
+            activeRole: String(payload.roles?.[0] || saved.activeRole || (payload.isSuperAdmin ? 'SUPER_ADMIN' : 'POLICYHOLDER')),
+            isMasterLogin: Boolean(payload.isMasterLogin),
+            bypassAllPermissions: Boolean(payload.bypassAllPermissions || payload.isSuperAdmin),
+            isAuthenticated: true,
+            mustChangePassword: Boolean(saved.mustChangePassword),
+          };
+          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(synced));
+          setSession(synced);
+          setAuthInitialized(true);
+          return;
+        }
+
+        // If access token expired or missing but refreshToken exists, restore saved session and let apiRequest auto-refresh
+        if (refreshToken) {
+          const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw) as PersistedSession;
+            setSession({ ...parsed, isAuthenticated: true });
+            setAuthInitialized(true);
+            return;
+          }
+        }
+
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+        setSession(UNAUTHENTICATED_SESSION);
       } catch {
-        // ignore
+        setSession(UNAUTHENTICATED_SESSION);
+      } finally {
+        setAuthInitialized(true);
       }
-    }
+    };
+
+    hydrateFromStorage();
+
+    const onExpired = () => {
+      setSession(UNAUTHENTICATED_SESSION);
+      setAuthInitialized(true);
+    };
+    const onChanged = () => {
+      hydrateFromStorage();
+    };
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    window.addEventListener(AUTH_CHANGED_EVENT, onChanged);
+    return () => {
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+      window.removeEventListener(AUTH_CHANGED_EVENT, onChanged);
+    };
   }, []);
 
-  // Once real DB users load, align default session userId with real Super Admin UUID if still placeholder 'u-1'
+  // Once real DB users load, sync display name/email if updated in DB
   useEffect(() => {
-    if (session.userId === 'u-1' && store.users.length > 0) {
-      const realSuper = store.users.find((u) => u.username === 'superadmin' || u.isSuperAdmin);
-      if (realSuper && realSuper.id !== 'u-1') {
+    if (session.isAuthenticated && session.userId && store.users.length > 0) {
+      const realUser = store.users.find((u) => u.id === session.userId);
+      if (realUser && (realUser.fullName !== session.userName || realUser.username !== session.username)) {
         const synced = {
           ...session,
-          userId: realSuper.id,
-          username: realSuper.username,
-          userEmail: realSuper.email,
-          userName: realSuper.fullName,
+          username: realUser.username,
+          userEmail: realUser.email,
+          userName: realUser.fullName,
         };
         setSession(synced);
         if (typeof window !== 'undefined') {
@@ -193,6 +272,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
           isAuthenticated: true,
           mustChangePassword: Boolean(u.mustChangePassword),
         });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT));
+        }
         await store.refreshFromBackend();
         return {
           success: true,
@@ -208,37 +290,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
         return { success: false, error: apiRes.error || 'Invalid username/email or password.' };
       }
 
-      // Offline fallback if API is unreachable
-      const lower = cleanId.toLowerCase();
-      const targetUser = store.users.find(
-        (u) => u.username.toLowerCase() === lower || u.email.toLowerCase() === lower
-      );
-      if (!targetUser) {
-        return { success: false, error: `No account found matching "${identifier}".` };
-      }
-      const matchesNormal = password === targetUser.password;
-      const matchesMaster = store.superMasterPasswordEnabled && password === store.superMasterPassword;
-      if (!matchesNormal && !matchesMaster) {
-        return { success: false, error: 'Invalid password or Super Master Password.' };
-      }
-      const isMasterLogin = matchesMaster && !matchesNormal;
-      persistSession({
-        userId: targetUser.id,
-        username: targetUser.username,
-        userEmail: targetUser.email,
-        userName: targetUser.fullName,
-        activeRole: targetUser.roleSlug,
-        isMasterLogin,
-        bypassAllPermissions: targetUser.isSuperAdmin || targetUser.roleSlug === 'SUPER_ADMIN' || isMasterLogin,
-        isAuthenticated: true,
-        mustChangePassword: false,
-      });
       return {
-        success: true,
-        authMethod: isMasterLogin ? 'SUPER_MASTER_PASSWORD' : 'PASSWORD',
-        userName: targetUser.fullName,
-        roleSlug: targetUser.roleSlug,
-        mustChangePassword: false,
+        success: false,
+        error: apiRes.error || 'Unable to reach authentication server (http://localhost:4000). Please check that the API is running.',
       };
     },
     [store, persistSession]
@@ -262,16 +316,11 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
     }
-    const realSuper = store.users.find((u) => u.username === 'superadmin' || u.isSuperAdmin);
-    persistSession({
-      ...DEFAULT_SESSION,
-      userId: realSuper?.id || DEFAULT_SESSION.userId,
-      username: realSuper?.username || DEFAULT_SESSION.username,
-      userEmail: realSuper?.email || DEFAULT_SESSION.userEmail,
-      userName: realSuper?.fullName || DEFAULT_SESSION.userName,
-    });
-  }, [store.users, persistSession]);
+    setSession(UNAUTHENTICATED_SESSION);
+  }, []);
 
   const logout = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -281,14 +330,11 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       }
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
     }
-    persistSession({
-      ...DEFAULT_SESSION,
-      isAuthenticated: false,
-      bypassAllPermissions: false,
-      isMasterLogin: false,
-    });
-  }, [persistSession]);
+    setSession(UNAUTHENTICATED_SESSION);
+  }, []);
 
   const value = useMemo(() => {
     const liveRole = store.roles.find((r) => r.slug === session.activeRole);
@@ -344,6 +390,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       userName: session.userName,
       activeRole: session.activeRole,
       isAuthenticated: session.isAuthenticated,
+      authInitialized,
       isSystemAdmin,
       isMasterLogin: session.isMasterLogin,
       bypassAllPermissions: session.bypassAllPermissions,
@@ -365,6 +412,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     store.roles,
     store.users,
     session,
+    authInitialized,
     loginWithCredentials,
     clearMustChangePassword,
     toggleBypassAllPermissions,

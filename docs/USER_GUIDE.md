@@ -25,14 +25,15 @@ The left navigation bar organizes screens cleanly by permissions:
   5. **Fraud Review** (`Fraud Alerts`, `Duplicate Check`)
   6. **Payments & Ledger** (`Transactions`, `Chart of Accounts`)
 - **Administration** (visible to authorized roles):
-  1. **Master Setup** collapsible dropdown:
-     - `Users` (`/master-setup?section=users`)
-     - `Roles & Rights` (`/master-setup?section=roles`)
-     - `Policy Categories` (`/master-setup?section=categories`)
-     - `Vehicle Types` (`/master-setup?section=vehicleTypes`)
-     - `Policy Products` (`/master-setup?section=products`)
-     - `Repair Garages` (`/master-setup?section=garages`)
-     - `Parts Catalog` (`/master-setup?section=parts`)
+  1. **Master Setup** collapsible dropdown (dedicated pages):
+     - `Users` (`/master-setup/users`)
+     - `Roles & Rights` (`/master-setup/roles`)
+     - `Permissions` (`/master-setup/permissions`)
+     - `Policy Categories` (`/master-setup/categories`)
+     - `Vehicle Types` (`/master-setup/vehicle-types`)
+     - `Policy Products` (`/master-setup/products`)
+     - `Repair Garages` (`/master-setup/garages`)
+     - `Parts Catalog` (`/master-setup/parts`)
   2. **Team & Access** (`Roles & Permissions`, `Access Matrix`, `Users`)
   3. **Activity & Audit** (`Activity History`)
 

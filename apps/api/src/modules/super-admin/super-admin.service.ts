@@ -84,8 +84,12 @@ export class SuperAdminService {
       restrictedUserId
         ? Promise.resolve([])
         : this.prisma.user.findMany({ include: { roles: { include: { role: true } } }, orderBy: { createdAt: 'desc' } }),
-      this.prisma.role.findMany({ include: { permissions: { include: { permission: true } } }, orderBy: { createdAt: 'asc' } }),
-      this.prisma.permission.findMany({ orderBy: [{ module: 'asc' }, { slug: 'asc' }] }),
+      this.prisma.role.findMany({ include: { permissions: { include: { moduleMaster: true } } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.moduleMaster.findMany({
+        where: { type: '3' },
+        include: { parent: { include: { parent: true } } },
+        orderBy: [{ slug: 'asc' }],
+      }),
       this.prisma.claim.findMany({
         where: restrictedUserId ? { policy: { policyHolderId: restrictedUserId } } : undefined,
         include: {
@@ -162,16 +166,20 @@ export class SuperAdminService {
         slug: r.slug,
         description: r.description,
         isSystem: r.isSystem,
-        permissions: r.slug === 'SUPER_ADMIN' ? ['*'] : r.permissions.map((p) => p.permission.slug),
+        permissions: r.slug === 'SUPER_ADMIN' ? ['*'] : r.permissions.map((p) => p.moduleMaster?.slug || '').filter(Boolean),
       })),
       permissionsCatalog: permissions.map((p) => {
-        const parts = p.slug.split(':');
+        const slug = p.slug || '';
+        const parts = slug.split(':');
+        const moduleNode = p.parent;
+        const groupNode = p.parent?.parent;
         return {
           id: p.id,
-          slug: p.slug,
-          module: p.module,
-          action: (parts[1] || 'ACCESS').replace(/_/g, ' ').toUpperCase(),
-          description: p.description,
+          slug,
+          groupName: groupNode?.name || 'Operations',
+          module: (moduleNode?.name || parts[0] || 'GENERAL').toUpperCase(),
+          action: (p.label || parts[1] || 'ACCESS').replace(/_/g, ' ').toUpperCase(),
+          description: p.description || p.name,
         };
       }),
       claims: claims.map((c) => ({
@@ -663,35 +671,74 @@ export class SuperAdminService {
     return { success: true, deletedId: id };
   }
 
+  private async resolvePermissionParent(groupName?: string, moduleName?: string): Promise<string | undefined> {
+    const cleanMod = (moduleName || '').trim().toUpperCase();
+    if (!cleanMod) return undefined;
+    const cleanGroup = (groupName || 'Operations').trim();
+
+    const groupSlug = `group:${cleanGroup.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const groupNode = await this.prisma.moduleMaster.upsert({
+      where: { slug: groupSlug },
+      update: { name: cleanGroup, label: cleanGroup, type: '1', level: 1, status: '1' },
+      create: { name: cleanGroup, label: cleanGroup, slug: groupSlug, type: '1', level: 1, status: '1' },
+    });
+
+    const modSlug = `module:${cleanMod.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const modNode = await this.prisma.moduleMaster.upsert({
+      where: { slug: modSlug },
+      update: { name: cleanMod, label: cleanMod, type: '2', level: 2, parentId: groupNode.id, status: '1' },
+      create: { name: cleanMod, label: cleanMod, slug: modSlug, type: '2', level: 2, parentId: groupNode.id, status: '1' },
+    });
+
+    return modNode.id;
+  }
+
   async createPermission(dto: CreatePermissionDto) {
-    const created = await this.prisma.permission.create({
+    const parentId = await this.resolvePermissionParent(dto.groupName, dto.module);
+    const created = await this.prisma.moduleMaster.create({
       data: {
         slug: dto.slug.toLowerCase(),
-        groupName: dto.groupName?.trim() || 'Operations',
-        module: dto.module.toUpperCase(),
-        displayName: dto.description,
+        name: dto.description,
+        label: dto.slug.split(':')[1] || dto.slug,
         description: dto.description,
+        type: '3',
+        level: 3,
+        ...(parentId ? { parentId } : {}),
       },
+      include: { parent: { include: { parent: true } } },
     });
     await this.redis.deletePattern('user_permissions:*');
     return created;
   }
 
   async updatePermission(id: string, dto: UpdatePermissionDto) {
-    const updated = await this.prisma.permission.update({
+    const existing = await this.prisma.moduleMaster.findUnique({
+      where: { id },
+      include: { parent: { include: { parent: true } } },
+    });
+    if (!existing) throw new NotFoundException(`Permission ${id} not found.`);
+
+    let parentId: string | undefined;
+    if (dto.groupName !== undefined || dto.module !== undefined) {
+      const targetGroup = dto.groupName ?? existing.parent?.parent?.name ?? 'Operations';
+      const targetMod = dto.module ?? existing.parent?.name ?? (existing.slug?.split(':')[0] || 'GENERAL');
+      parentId = await this.resolvePermissionParent(targetGroup, targetMod);
+    }
+
+    const updated = await this.prisma.moduleMaster.update({
       where: { id },
       data: {
-        ...(dto.groupName ? { groupName: dto.groupName.trim() } : {}),
-        ...(dto.module ? { module: dto.module.toUpperCase() } : {}),
-        ...(dto.description ? { description: dto.description } : {}),
+        ...(dto.description ? { description: dto.description, name: dto.description } : {}),
+        ...(parentId ? { parentId } : {}),
       },
+      include: { parent: { include: { parent: true } } },
     });
     await this.redis.deletePattern('user_permissions:*');
     return updated;
   }
 
   async deletePermission(id: string) {
-    await this.prisma.permission.delete({ where: { id } });
+    await this.prisma.moduleMaster.delete({ where: { id } });
     await this.redis.deletePattern('user_permissions:*');
     return { success: true, deletedId: id };
   }

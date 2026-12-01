@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, AUTH_CHANGED_EVENT } from '@/lib/api-client';
+import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import { ClipboardCheck, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 
 export default function UnderwritingQueuePage() {
+  const { isBackendConnected } = useDynamicStore();
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -32,6 +34,13 @@ export default function UnderwritingQueuePage() {
 
   useEffect(() => {
     loadApplications();
+  }, [loadApplications, isBackendConnected]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => loadApplications();
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [loadApplications]);
 
   const handleSubmitDecision = async () => {

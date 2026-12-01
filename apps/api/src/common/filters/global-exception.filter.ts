@@ -18,15 +18,21 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'Internal server error';
+    let message: string | string[] = 'Internal server error';
     let errors: unknown = null;
+    let extraFields: Record<string, unknown> | null = null;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const res = exception.getResponse();
       if (typeof res === 'object' && res !== null) {
-        message = (res as { message?: string }).message || exception.message;
-        errors = (res as { errors?: unknown }).errors || null;
+        const obj = res as Record<string, unknown>;
+        message = (obj.message as string | string[]) || exception.message;
+        errors = obj.errors || null;
+        const { message: _m, errors: _e, statusCode: _s, error: _err, ...rest } = obj;
+        if (Object.keys(rest).length > 0) {
+          extraFields = rest;
+        }
       } else {
         message = res as string;
       }
@@ -35,14 +41,16 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       this.logger.error(`Unhandled Exception: ${exception.message}`, exception.stack);
     }
 
-    // RFC 7807 Problem Details representation
+    // RFC 7807 Problem Details representation (preserving structured domain fields like errorCode/childCount)
     const problemDetails = {
       type: `https://httpstatuses.com/${status}`,
       title: HttpStatus[status] || 'Error',
       status,
       detail: message,
+      message,
       instance: request.url,
       timestamp: new Date().toISOString(),
+      ...(extraFields || {}),
       ...(errors ? { errors } : {}),
     };
 

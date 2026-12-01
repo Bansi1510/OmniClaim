@@ -3,6 +3,7 @@ import './globals.css';
 import { DynamicStoreProvider } from '@/hooks/use-dynamic-store';
 import { PermissionsProvider } from '@/hooks/use-permissions';
 import { AppShell } from '@/components/layout/app-shell';
+import { ToastProvider } from '@/components/common/toast-provider';
 
 export const metadata: Metadata = {
   title: 'OmniClaim | Insurance Policies & Claims Portal',
@@ -17,11 +18,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-background font-sans antialiased text-foreground">
-        <DynamicStoreProvider>
-          <PermissionsProvider>
-            <AppShell>{children}</AppShell>
-          </PermissionsProvider>
-        </DynamicStoreProvider>
+        <ToastProvider>
+          <DynamicStoreProvider>
+            <PermissionsProvider>
+              <AppShell>{children}</AppShell>
+            </PermissionsProvider>
+          </DynamicStoreProvider>
+        </ToastProvider>
       </body>
     </html>
   );

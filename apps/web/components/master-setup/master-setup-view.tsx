@@ -4,7 +4,9 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
-import { apiRequest } from '@/lib/api-client';
+import { ConfirmDeleteModal, type DependencyErrorPayload } from '@/components/common/confirm-delete-modal';
+import { useToast } from '@/components/common/toast-provider';
+import { apiRequest, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 import { useDynamicStore, DynamicUser, DynamicRole, type DynamicPermission } from '@/hooks/use-dynamic-store';
 import { usePermissions } from '@/hooks/use-permissions';
 import {
@@ -87,6 +89,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
     addPart,
     updatePart,
     deletePart,
+    isBackendConnected,
+    isStoreLoading,
     refreshFromBackend,
   } = useDynamicStore();
 
@@ -108,14 +112,49 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
     }
   }, [searchParams, initialSection]);
   const [toast, setToast] = useState<string | null>(null);
+  const { showSuccess, showError } = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<{
+    recordName: string;
+    recordType: string;
+    onDelete: () => Promise<{ ok: boolean; error?: any; errorData?: any }>;
+  } | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteDepError, setDeleteDepError] = useState<DependencyErrorPayload | null>(null);
+
+  const openConfirmDelete = (
+    recordName: string,
+    recordType: string,
+    onDelete: () => Promise<{ ok: boolean; error?: any; errorData?: any }>,
+  ) => {
+    setDeleteDepError(null);
+    setDeleteTarget({ recordName, recordType, onDelete });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteDepError(null);
+    const res = await deleteTarget.onDelete();
+    setDeleteLoading(false);
+    const structuredError = res.errorData || (typeof res.error === 'object' ? res.error : null);
+    if (res.ok) {
+      showSuccess(`${deleteTarget.recordType} "${deleteTarget.recordName}" deleted successfully.`);
+      setDeleteTarget(null);
+    } else if (structuredError && structuredError.errorCode === 'DEPENDENCY_EXISTS') {
+      setDeleteDepError(structuredError);
+    } else {
+      const msg = typeof res.error === 'string' ? res.error : structuredError?.message || 'Unable to delete record.';
+      setDeleteDepError({ message: msg });
+      showError(msg);
+    }
+  };
   const [categories, setCategories] = useState<any[]>([]);
   const [vehicleTypes, setVehicleTypes] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
 
   const notify = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    showSuccess(msg);
   };
 
   const loadCatalog = useCallback(async () => {
@@ -125,14 +164,23 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
       apiRequest<any[]>('GET', '/api/v1/policy-catalog/vehicle-types'),
       apiRequest<any[]>('GET', '/api/v1/policy-catalog/products'),
     ]);
-    if (catRes.ok && catRes.data) setCategories(catRes.data);
-    if (vtRes.ok && vtRes.data) setVehicleTypes(vtRes.data);
-    if (prodRes.ok && prodRes.data) setProducts(prodRes.data);
+    if (catRes.ok && Array.isArray(catRes.data)) setCategories(catRes.data);
+    if (vtRes.ok && Array.isArray(vtRes.data)) setVehicleTypes(vtRes.data);
+    if (prodRes.ok && Array.isArray(prodRes.data)) setProducts(prodRes.data);
     setCatalogLoading(false);
   }, []);
 
   useEffect(() => {
     loadCatalog();
+  }, [loadCatalog, isBackendConnected]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => {
+      loadCatalog();
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [loadCatalog]);
 
   // ==========================================
@@ -426,7 +474,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
       setCatModal(false);
       loadCatalog();
     } else {
-      notify(res.error || 'Failed to save category.');
+      showError(res.error || 'Failed to save category.');
     }
   };
 
@@ -477,7 +525,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
       setVtModal(false);
       loadCatalog();
     } else {
-      notify(res.error || 'Failed to save vehicle type.');
+      showError(res.error || 'Failed to save vehicle type.');
     }
   };
 
@@ -554,7 +602,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
       setProdModal(false);
       loadCatalog();
     } else {
-      notify(res.error || 'Failed to save product.');
+      showError(res.error || 'Failed to save product.');
     }
   };
 
@@ -712,10 +760,10 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
     {
       id: 'groupName',
       header: 'Group',
-      accessor: (p) => p.groupName || 'Operations',
+      accessor: (p) => p.groupName || '—',
       cell: (p) => (
         <span className="rounded bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
-          {p.groupName || 'Operations'}
+          {p.groupName || '—'}
         </span>
       ),
     },
@@ -986,6 +1034,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             data={users}
             columns={userCols}
             rowKey={(u) => u.id}
+            loading={isStoreLoading}
             pageSize={5}
             onRefresh={refreshFromBackend}
             title="All Users"
@@ -1011,10 +1060,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                   label: 'Delete',
                   icon: Trash2,
                   tone: 'danger' as const,
-                  onClick: () => {
-                    deleteUser(u.id);
-                    notify(`Removed user ${u.fullName}.`);
-                  },
+                  onClick: () =>
+                    openConfirmDelete(u.fullName, 'User', () => deleteUser(u.id)),
                 },
             ]}
           />
@@ -1025,6 +1072,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             data={roles}
             columns={roleCols}
             rowKey={(r) => r.id}
+            loading={isStoreLoading}
             pageSize={5}
             onRefresh={refreshFromBackend}
             title="Roles & Access Levels"
@@ -1061,10 +1109,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                   label: 'Delete',
                   icon: Trash2,
                   tone: 'danger' as const,
-                  onClick: () => {
-                    deleteRole(r.id);
-                    notify(`Deleted role ${r.name}.`);
-                  },
+                  onClick: () =>
+                    openConfirmDelete(r.name, 'Role', () => deleteRole(r.id)),
                 },
             ]}
           />
@@ -1075,6 +1121,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             data={permissionsCatalog}
             columns={permCols}
             rowKey={(p) => p.id}
+            loading={isStoreLoading}
             pageSize={10}
             onRefresh={refreshFromBackend}
             title="System Permissions"
@@ -1092,10 +1139,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Delete',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: () => {
-                  deletePermission(p.id);
-                  notify(`Deleted permission "${p.slug}".`);
-                },
+                onClick: () =>
+                  openConfirmDelete(p.slug, 'Permission', () => deletePermission(p.id)),
               },
             ]}
           />
@@ -1124,15 +1169,12 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Remove',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: async () => {
-                  const res = await apiRequest('DELETE', `/api/v1/policy-catalog/categories/${c.id}`);
-                  if (res.ok) {
-                    notify(`Removed/deactivated category ${c.name}.`);
-                    loadCatalog();
-                  } else {
-                    notify(res.error || 'Failed to delete category.');
-                  }
-                },
+                onClick: () =>
+                  openConfirmDelete(c.name, 'Policy Category', async () => {
+                    const res = await apiRequest('DELETE', `/api/v1/policy-catalog/categories/${c.id}`);
+                    if (res.ok) await loadCatalog();
+                    return res;
+                  }),
               },
             ]}
           />
@@ -1161,15 +1203,12 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Remove',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: async () => {
-                  const res = await apiRequest('DELETE', `/api/v1/policy-catalog/vehicle-types/${v.id}`);
-                  if (res.ok) {
-                    notify(`Removed/deactivated vehicle type ${v.name}.`);
-                    loadCatalog();
-                  } else {
-                    notify(res.error || 'Failed to delete vehicle type.');
-                  }
-                },
+                onClick: () =>
+                  openConfirmDelete(v.name, 'Vehicle Type', async () => {
+                    const res = await apiRequest('DELETE', `/api/v1/policy-catalog/vehicle-types/${v.id}`);
+                    if (res.ok) await loadCatalog();
+                    return res;
+                  }),
               },
             ]}
           />
@@ -1198,15 +1237,12 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Remove',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: async () => {
-                  const res = await apiRequest('DELETE', `/api/v1/policy-catalog/products/${p.id}`);
-                  if (res.ok) {
-                    notify(`Removed/deactivated product ${p.name}.`);
-                    loadCatalog();
-                  } else {
-                    notify(res.error || 'Failed to delete product.');
-                  }
-                },
+                onClick: () =>
+                  openConfirmDelete(p.name, 'Policy Product', async () => {
+                    const res = await apiRequest('DELETE', `/api/v1/policy-catalog/products/${p.id}`);
+                    if (res.ok) await loadCatalog();
+                    return res;
+                  }),
               },
             ]}
           />
@@ -1217,6 +1253,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             data={garages}
             columns={garageCols}
             rowKey={(g) => g.id}
+            loading={isStoreLoading}
             pageSize={5}
             onRefresh={refreshFromBackend}
             title="Approved Repair Garages"
@@ -1240,10 +1277,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Delete',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: () => {
-                  deleteGarage(g.id);
-                  notify(`Deleted garage ${g.name}.`);
-                },
+                onClick: () =>
+                  openConfirmDelete(g.name, 'Repair Garage', () => deleteGarage(g.id)),
               },
             ]}
           />
@@ -1254,6 +1289,7 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             data={partsCatalog}
             columns={partCols}
             rowKey={(p) => p.id}
+            loading={isStoreLoading}
             pageSize={5}
             onRefresh={refreshFromBackend}
             title="Vehicle Parts Price Catalog"
@@ -1277,10 +1313,8 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
                 label: 'Delete',
                 icon: Trash2,
                 tone: 'danger' as const,
-                onClick: () => {
-                  deletePart(p.id);
-                  notify(`Deleted part ${p.partName}.`);
-                },
+                onClick: () =>
+                  openConfirmDelete(p.partName, 'Vehicle Part', () => deletePart(p.id)),
               },
             ]}
           />
@@ -1752,6 +1786,20 @@ function MasterSetupContent({ initialSection = 'users' }: { initialSection?: Set
             </form>
           </div>
         )}
+        <ConfirmDeleteModal
+          open={Boolean(deleteTarget)}
+          recordName={deleteTarget?.recordName || ''}
+          recordType={deleteTarget?.recordType || 'Record'}
+          loading={deleteLoading}
+          dependencyError={deleteDepError}
+          onCancel={() => {
+            if (!deleteLoading) {
+              setDeleteTarget(null);
+              setDeleteDepError(null);
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        />
       </div>
     </RequirePageAccess>
   );

@@ -112,8 +112,8 @@ npx --yes pnpm --filter @omniclaim/database exec prisma migrate status
 
 | Role | Username | Email | Seeded Password (`DEFAULT_SEED_PASSWORD`) |
 |---|---|---|---|
-| **Super Administrator** | `superadmin` | `admin@omniclaim.internal` | `AdminOmniClaim2026!` |
-| **Claims Adjuster / Underwriter** | `sarah.jenkins` | `adjuster.senior@omniclaim.internal` | `AdminOmniClaim2026!` |
-| **SIU Fraud Investigator** | `marcus.vance` | `fraud.siu@omniclaim.internal` | `AdminOmniClaim2026!` |
-| **Finance & Settlement Officer** | `david.sterling` | `finance.controller@omniclaim.internal` | `AdminOmniClaim2026!` |
-| **Policyholder / Customer** | `alex.rivera` | `policyholder.demo@omniclaim.internal` | `AdminOmniClaim2026!` |
+| **Super Administrator** | `superadmin` | `admin@omniclaim.internal` | **Rajeshbhai Patel** | `AdminOmniClaim2026!` |
+| **Claims Adjuster / Underwriter** | `sarah.jenkins` | `adjuster.senior@omniclaim.internal` | **Hetvi Desai** | `AdminOmniClaim2026!` |
+| **SIU Fraud Investigator** | `marcus.vance` | `fraud.siu@omniclaim.internal` | **Krunal Mehta** | `AdminOmniClaim2026!` |
+| **Finance & Settlement Officer** | `david.sterling` | `finance.controller@omniclaim.internal` | **Nidhi Shah** | `AdminOmniClaim2026!` |
+| **Policyholder / Customer** | `alex.rivera` | `policyholder.demo@omniclaim.internal` | **Aarav Pandya** | `AdminOmniClaim2026!` |

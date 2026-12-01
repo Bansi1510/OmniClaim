@@ -92,12 +92,66 @@ export async function seedOmniClaimDatabase(prisma: PrismaClient): Promise<SeedS
     { slug: 'presence:unlock', module: 'AUDIT', description: 'Force release active adjuster presence locks' },
   ];
 
+  const moduleGroupMap: Record<string, string> = {
+    POLICIES: 'Operations',
+    UNDERWRITING: 'Operations',
+    CLAIMS: 'Operations',
+    RECONCILIATION: 'Operations',
+    FRAUD: 'Operations',
+    LEDGER: 'Operations',
+    REPORTS: 'Operations',
+    MASTER_DATA: 'Administration',
+    RBAC: 'Administration',
+    SETTINGS: 'Administration',
+    AUDIT: 'Administration',
+    SUPER_ADMIN: 'Administration',
+  };
+
+  const createdGroups = new Map<string, string>();
+  const createdModules = new Map<string, string>();
   const createdPermissions = new Map<string, string>();
   for (const perm of permissionsData) {
-    const record = await prisma.permission.upsert({
+    const groupName = moduleGroupMap[perm.module] || 'Operations';
+    if (!createdGroups.has(groupName)) {
+      const groupSlug = `group:${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      const grp = await prisma.moduleMaster.upsert({
+        where: { slug: groupSlug },
+        update: { name: groupName, label: groupName, type: '1', level: 1, status: '1' },
+        create: { name: groupName, label: groupName, slug: groupSlug, type: '1', level: 1, status: '1' },
+      });
+      createdGroups.set(groupName, grp.id);
+    }
+
+    const modKey = `${groupName}:${perm.module}`;
+    if (!createdModules.has(modKey)) {
+      const modSlug = `module:${perm.module.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      const mod = await prisma.moduleMaster.upsert({
+        where: { slug: modSlug },
+        update: { name: perm.module, label: perm.module, type: '2', level: 2, parentId: createdGroups.get(groupName), status: '1' },
+        create: { name: perm.module, label: perm.module, slug: modSlug, type: '2', level: 2, parentId: createdGroups.get(groupName), status: '1' },
+      });
+      createdModules.set(modKey, mod.id);
+    }
+
+    const record = await prisma.moduleMaster.upsert({
       where: { slug: perm.slug },
-      update: { description: perm.description, module: perm.module, displayName: perm.description },
-      create: { ...perm, displayName: perm.description },
+      update: {
+        description: perm.description,
+        name: perm.description,
+        label: perm.slug.split(':')[1] || perm.slug,
+        type: '3',
+        level: 3,
+        parentId: createdModules.get(modKey),
+      },
+      create: {
+        slug: perm.slug,
+        name: perm.description,
+        label: perm.slug.split(':')[1] || perm.slug,
+        description: perm.description,
+        type: '3',
+        level: 3,
+        parentId: createdModules.get(modKey),
+      },
     });
     createdPermissions.set(perm.slug, record.id);
   }
@@ -172,9 +226,9 @@ export async function seedOmniClaimDatabase(prisma: PrismaClient): Promise<SeedS
       const permId = createdPermissions.get(permSlug);
       if (permId) {
         await prisma.rolePermission.upsert({
-          where: { roleId_permissionId: { roleId: role.id, permissionId: permId } },
+          where: { roleId_moduleMasterId: { roleId: role.id, moduleMasterId: permId } },
           update: {},
-          create: { roleId: role.id, permissionId: permId },
+          create: { roleId: role.id, moduleMasterId: permId },
         });
       }
     }
@@ -186,11 +240,11 @@ export async function seedOmniClaimDatabase(prisma: PrismaClient): Promise<SeedS
   const defaultPasswordHash = hashUserPassword(process.env.DEFAULT_SEED_PASSWORD || 'AdminOmniClaim2026!');
 
   const usersData = [
-    { username: 'superadmin', email: 'admin@omniclaim.internal', fullName: 'Chief Enterprise Admin', roleSlug: 'SUPER_ADMIN', isSuperAdmin: true },
-    { username: 'sarah.jenkins', email: 'adjuster.senior@omniclaim.internal', fullName: 'Sarah Jenkins', roleSlug: 'CLAIMS_ADJUSTER', isSuperAdmin: false },
-    { username: 'marcus.vance', email: 'fraud.siu@omniclaim.internal', fullName: 'Marcus Vance', roleSlug: 'SIU_INVESTIGATOR', isSuperAdmin: false },
-    { username: 'david.sterling', email: 'finance.controller@omniclaim.internal', fullName: 'David Sterling', roleSlug: 'FINANCE_OFFICER', isSuperAdmin: false },
-    { username: 'alex.rivera', email: 'policyholder.demo@omniclaim.internal', fullName: 'Alex Rivera', roleSlug: 'POLICYHOLDER', isSuperAdmin: false },
+    { username: 'superadmin', email: 'admin@omniclaim.internal', fullName: 'Rajeshbhai Patel', roleSlug: 'SUPER_ADMIN', isSuperAdmin: true },
+    { username: 'sarah.jenkins', email: 'adjuster.senior@omniclaim.internal', fullName: 'Hetvi Desai', roleSlug: 'CLAIMS_ADJUSTER', isSuperAdmin: false },
+    { username: 'marcus.vance', email: 'fraud.siu@omniclaim.internal', fullName: 'Krunal Mehta', roleSlug: 'SIU_INVESTIGATOR', isSuperAdmin: false },
+    { username: 'david.sterling', email: 'finance.controller@omniclaim.internal', fullName: 'Nidhi Shah', roleSlug: 'FINANCE_OFFICER', isSuperAdmin: false },
+    { username: 'alex.rivera', email: 'policyholder.demo@omniclaim.internal', fullName: 'Aarav Pandya', roleSlug: 'POLICYHOLDER', isSuperAdmin: false },
   ];
 
   const createdUsers = new Map<string, string>();

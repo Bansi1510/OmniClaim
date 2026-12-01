@@ -136,7 +136,7 @@ export class DynamicPermissionsGuard implements CanActivate {
               include: {
                 permissions: {
                   include: {
-                    permission: true,
+                    moduleMaster: true,
                   },
                 },
               },
@@ -163,7 +163,7 @@ export class DynamicPermissionsGuard implements CanActivate {
     const permissionSet = new Set<string>();
     for (const ur of userWithRoles.roles) {
       for (const rp of ur.role.permissions) {
-        permissionSet.add(rp.permission.slug);
+        if (rp.moduleMaster?.slug) permissionSet.add(rp.moduleMaster.slug);
       }
     }
 

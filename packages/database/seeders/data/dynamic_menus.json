@@ -56,6 +56,20 @@
     "isSystem": false
   },
   {
+    "id": "af875463-a023-4e3c-9bd1-928ceccb861b",
+    "menuKey": "master-users",
+    "label": "Users",
+    "navLink": "/master-setup/users",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "rbac:users_assign",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 1,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
     "id": "aa993c5c-262e-4eac-a91a-581489da481a",
     "menuKey": "roles-rights",
     "label": "Roles & Rights Setup",
@@ -93,6 +107,20 @@
     "requiredPermission": "claims:create",
     "badgeName": "Intake",
     "badgeColor": "bg-primary/20 text-primary",
+    "sortOrder": 2,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
+    "id": "0a2586c9-26de-42b0-ab9b-819d73233533",
+    "menuKey": "master-roles",
+    "label": "Roles & Rights",
+    "navLink": "/master-setup/roles",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "rbac:roles_create",
+    "badgeName": null,
+    "badgeColor": null,
     "sortOrder": 2,
     "isVisible": true,
     "isSystem": false
@@ -154,6 +182,20 @@
     "isSystem": false
   },
   {
+    "id": "c8f9e070-ac17-4d6d-9f5d-c2f0b4e16550",
+    "menuKey": "master-permissions",
+    "label": "Permissions",
+    "navLink": "/master-setup/permissions",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "rbac:roles_create",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 3,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
     "id": "2d0d7271-ab44-4442-bb2b-50c7e5732e6b",
     "menuKey": "underwriting_queue",
     "label": "Underwriting Queue",
@@ -196,6 +238,20 @@
     "isSystem": true
   },
   {
+    "id": "030b8aaa-0335-464d-ab7b-5d95e1e7dbf2",
+    "menuKey": "master-categories",
+    "label": "Policy Categories",
+    "navLink": "/master-setup/categories",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "products:manage",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 4,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
     "id": "5d165527-c206-44f8-986c-309b6e831287",
     "menuKey": "fraud-siu",
     "label": "Fraud & SIU Unit",
@@ -208,6 +264,20 @@
     "sortOrder": 5,
     "isVisible": true,
     "isSystem": true
+  },
+  {
+    "id": "3a1bdfb9-2103-4815-8373-76a1b2ca4fac",
+    "menuKey": "master-vehicle-types",
+    "label": "Vehicle Types",
+    "navLink": "/master-setup/vehicle-types",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "products:manage",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 5,
+    "isVisible": true,
+    "isSystem": false
   },
   {
     "id": "4397aaf3-6544-40d7-b1c7-2c041f102fb4",
@@ -224,6 +294,62 @@
     "isSystem": true
   },
   {
+    "id": "61c8a1b3-b02b-476c-88a6-e4f889999575",
+    "menuKey": "master-products",
+    "label": "Policy Products",
+    "navLink": "/master-setup/products",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "products:manage",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 6,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
+    "id": "0de751ae-202b-4a45-8896-9da5a53f9b91",
+    "menuKey": "master-garages",
+    "label": "Repair Garages",
+    "navLink": "/master-setup/garages",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "garages:manage",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 7,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
+    "id": "81327ea9-7fa2-441f-bd65-5480d862df7c",
+    "menuKey": "master-setup",
+    "label": "Master Setup",
+    "navLink": null,
+    "icon": "SlidersHorizontal",
+    "parentKey": null,
+    "requiredPermission": "superadmin:access",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 7,
+    "isVisible": true,
+    "isSystem": true
+  },
+  {
+    "id": "a1334a2e-e4f8-4787-bafe-f5bcb2133c7f",
+    "menuKey": "master-parts",
+    "label": "Parts Catalog",
+    "navLink": "/master-setup/parts",
+    "icon": "Circle",
+    "parentKey": "master-setup",
+    "requiredPermission": "parts:manage",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 8,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
     "id": "9748c952-e31e-4ccf-ad1d-b95575c68b6b",
     "menuKey": "setup-rbac",
     "label": "Setup & Access Control",
@@ -233,7 +359,7 @@
     "requiredPermission": "rbac:roles_create",
     "badgeName": null,
     "badgeColor": null,
-    "sortOrder": 7,
+    "sortOrder": 8,
     "isVisible": true,
     "isSystem": true
   },
@@ -247,7 +373,7 @@
     "requiredPermission": "audit:read",
     "badgeName": null,
     "badgeColor": null,
-    "sortOrder": 8,
+    "sortOrder": 9,
     "isVisible": true,
     "isSystem": true
   }

@@ -7,7 +7,8 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import { apiRequest } from '@/lib/api-client';
-import { Crown, KeyRound, LogOut, ShieldOff, ShieldCheck, ArrowLeftRight, Sun, Moon, Lock } from 'lucide-react';
+import { Crown, KeyRound, LogOut, ShieldOff, ShieldCheck, ArrowLeftRight, Sun, Moon, Lock, Bell, CheckCheck, AlertTriangle, RefreshCw } from 'lucide-react';
+import { PageLoader } from '@/components/common/global-loader';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -34,6 +35,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     username,
     userName,
     activeRole,
+    isAuthenticated,
+    authInitialized,
     isSystemAdmin,
     isMasterLogin,
     bypassAllPermissions,
@@ -45,6 +48,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = usePermissions();
 
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = React.useCallback(async () => {
+    const res = await apiRequest<{ items: any[]; unreadCount: number }>('GET', '/api/v1/notifications?take=20');
+    if (res.ok && res.data) {
+      setNotifications(res.data.items || []);
+      setUnreadCount(res.data.unreadCount || 0);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pathname === '/login') return;
+    if (authInitialized && !isAuthenticated) {
+      router.replace('/login');
+    }
+  }, [authInitialized, isAuthenticated, pathname, router]);
+
+  useEffect(() => {
+    if (pathname === '/login' || !authInitialized || !isAuthenticated) return;
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [pathname, authInitialized, isAuthenticated, loadNotifications]);
+
+  const markNotificationRead = async (id: string, linkUrl?: string) => {
+    await apiRequest('PATCH', `/api/v1/notifications/${id}/read`);
+    loadNotifications();
+    if (linkUrl) {
+      setNotifOpen(false);
+      router.push(linkUrl);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    await apiRequest('POST', '/api/v1/notifications/read-all');
+    loadNotifications();
+  };
   const [curPwd, setCurPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -90,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setPwdSuccess(null);
     }, 1000);
   };
-  const { settings, isBackendConnected } = useDynamicStore();
+  const { settings, isBackendConnected, backendError, refreshFromBackend } = useDynamicStore();
 
   const brandName =
     settings.find((s) => s.key === 'COMPANY_BRAND_NAME')?.value || 'OmniClaim';
@@ -100,6 +142,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Login route renders full-screen cleanly
   if (pathname === '/login') {
     return <>{children}</>;
+  }
+
+  // Wait for auth check & redirect cleanly to /login if unauthenticated (never show fake empty tables!)
+  if (!authInitialized || !isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <PageLoader
+          message={!authInitialized ? 'Verifying session...' : 'Redirecting to sign in...'}
+        />
+      </div>
+    );
   }
 
   // Maintenance mode gate — Super Admin & Master Password bypass unconditionally!
@@ -162,7 +215,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>Super Admin</span>
             </Link>
             <button
-              onClick={exitMasterSession}
+              onClick={() => {
+                exitMasterSession();
+                router.push('/login');
+              }}
               className="inline-flex items-center gap-1 rounded bg-slate-950/20 hover:bg-slate-950/35 text-slate-950 px-2.5 py-0.5 text-[11px] transition"
             >
               <ArrowLeftRight className="h-3 w-3" />
@@ -208,6 +264,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
             </button>
 
+            {/* Notification Center Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  if (!notifOpen) loadNotifications();
+                }}
+                className="relative rounded-lg border border-border bg-card hover:bg-muted p-1.5 text-muted-foreground hover:text-foreground transition"
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card shadow-2xl z-50 overflow-hidden text-xs">
+                  <div className="flex items-center justify-between px-3 py-2.5 border-b border-border bg-muted/40">
+                    <span className="font-bold text-foreground">Notifications ({unreadCount} unread)</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                      >
+                        <CheckCheck className="h-3 w-3" /> Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
+                    {notifications.length === 0 ? (
+                      <div className="p-4 text-center text-muted-foreground">No notifications yet.</div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => markNotificationRead(n.id, n.linkUrl)}
+                          className={`w-full text-left px-3 py-2.5 hover:bg-muted/50 transition ${
+                            !n.isRead ? 'bg-primary/5' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-foreground">{n.title}</span>
+                            {!n.isRead && <span className="h-2 w-2 rounded-full bg-primary shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="hidden xl:flex items-center gap-2 rounded-full border border-border bg-muted/40 px-3 py-1 text-xs">
               <span className={`h-2 w-2 rounded-full animate-pulse ${isBackendConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               <span className="font-mono font-semibold text-foreground">
@@ -248,7 +363,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<aside className="w-64 border-r border-border bg-card shrink-0" />}>
           <Sidebar />
         </Suspense>
-        <main className="flex-1 p-6 md:p-8 max-w-full overflow-x-hidden">{children}</main>
+        <main className="flex-1 p-6 md:p-8 max-w-full overflow-x-hidden">
+          {!isBackendConnected && backendError && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+              <div className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                <span>{backendError}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => refreshFromBackend()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-background px-3 py-1 font-bold text-foreground hover:bg-muted transition"
+                >
+                  <RefreshCw className="h-3 w-3" /> Retry
+                </button>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1 font-bold text-primary-foreground hover:bg-primary/90 transition"
+                >
+                  Sign In
+                </Link>
+              </div>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Self-Service Change Password Modal */}

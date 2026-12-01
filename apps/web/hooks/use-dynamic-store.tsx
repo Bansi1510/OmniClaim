@@ -17,7 +17,14 @@ import {
   SecurityAuditLogDto,
   DEFAULT_SUPER_MASTER_PASSWORD,
 } from '@omniclaim/shared-types';
-import { apiRequest } from '@/lib/api-client';
+import {
+  apiRequest,
+  type ApiResponse,
+  TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
+  AUTH_CHANGED_EVENT,
+  AUTH_EXPIRED_EVENT,
+} from '@/lib/api-client';
 
 export interface DynamicUser {
   id: string;
@@ -170,36 +177,11 @@ interface DynamicStoreState {
 
 const STORAGE_KEY = 'omniclaim_dynamic_enterprise_store_v2';
 
-const FALLBACK_MENUS: DynamicMenuItemDto[] = [
-  { id: 'm-p1', menuKey: 'apply_policy', label: 'Apply for Policy', navLink: '/policies/apply', icon: 'FilePlus', parentKey: null, requiredPermission: 'policies:apply', badgeName: 'New', badgeColor: 'bg-emerald-500/20 text-emerald-400', sortOrder: 1, isVisible: true, isSystem: false },
-  { id: 'm-p2', menuKey: 'my_policies', label: 'Policies Portfolio', navLink: '/policies', icon: 'ShieldCheck', parentKey: null, requiredPermission: 'policies:read', sortOrder: 2, isVisible: true, isSystem: false },
-  { id: 'm-p3', menuKey: 'underwriting_queue', label: 'Underwriting Queue', navLink: '/underwriting', icon: 'ClipboardCheck', parentKey: null, requiredPermission: 'underwriting:review', sortOrder: 3, isVisible: true, isSystem: false },
-  { id: 'm-1', menuKey: 'claims-ops', label: 'Claims Operations', icon: 'FileText', parentKey: null, requiredPermission: 'claims:read', sortOrder: 4, isVisible: true, isSystem: true },
-  { id: 'm-1a', menuKey: 'triage-queue', label: 'Triage Queue', navLink: '/claims', icon: 'Circle', parentKey: 'claims-ops', requiredPermission: 'claims:read', sortOrder: 1, isVisible: true },
-  { id: 'm-1b', menuKey: 'initiate-claim', label: 'Submit New Claim', navLink: '/claims?action=new', icon: 'Circle', parentKey: 'claims-ops', requiredPermission: 'claims:create', badgeName: 'Intake', badgeColor: 'bg-primary/20 text-primary', sortOrder: 2, isVisible: true },
-  { id: 'm-2', menuKey: 'fraud-siu', label: 'Fraud & SIU Unit', icon: 'ShieldAlert', parentKey: null, requiredPermission: 'fraud:read', sortOrder: 5, isVisible: true, isSystem: true },
-  { id: 'm-2a', menuKey: 'fraud-scorecards', label: 'Scorecard Audits', navLink: '/claims', icon: 'Circle', parentKey: 'fraud-siu', requiredPermission: 'fraud:read', sortOrder: 1, isVisible: true },
-  { id: 'm-2b', menuKey: 'pgvector-search', label: 'pgvector Similarity', navLink: '/claims/clm-003', icon: 'Circle', parentKey: 'fraud-siu', requiredPermission: 'fraud:read', badgeName: 'Vector', badgeColor: 'bg-teal-500/20 text-teal-400', sortOrder: 2, isVisible: true },
-  { id: 'm-3', menuKey: 'ledger-accounting', label: 'Financial Ledger', icon: 'BookOpen', parentKey: null, requiredPermission: 'ledger:read', sortOrder: 6, isVisible: true, isSystem: true },
-  { id: 'm-3a', menuKey: 'general-journals', label: 'General Journals', navLink: '/ledger', icon: 'Circle', parentKey: 'ledger-accounting', requiredPermission: 'ledger:read', sortOrder: 1, isVisible: true },
-  { id: 'm-3b', menuKey: 'payout-vouchers', label: 'Chart of Accounts', navLink: '/ledger?tab=accounts', icon: 'Circle', parentKey: 'ledger-accounting', requiredPermission: 'ledger:read', sortOrder: 2, isVisible: true },
-  { id: 'm-4', menuKey: 'setup-rbac', label: 'Setup & Access Control', icon: 'Settings', parentKey: null, requiredPermission: 'rbac:roles_create', sortOrder: 7, isVisible: true, isSystem: true },
-  { id: 'm-4a', menuKey: 'roles-rights', label: 'Roles & Rights Setup', navLink: '/admin/roles', icon: 'Circle', parentKey: 'setup-rbac', requiredPermission: 'rbac:roles_create', sortOrder: 1, isVisible: true },
-  { id: 'm-4b', menuKey: 'permission-matrix', label: 'Permission Matrix Grid', navLink: '/admin/rbac', icon: 'Circle', parentKey: 'setup-rbac', requiredPermission: 'rbac:roles_create', sortOrder: 2, isVisible: true },
-  { id: 'm-4c', menuKey: 'user-access', label: 'User Role Assignment', navLink: '/admin/users', icon: 'Circle', parentKey: 'setup-rbac', requiredPermission: 'rbac:users_assign', sortOrder: 3, isVisible: true },
-  { id: 'm-5', menuKey: 'audit-compliance', label: 'Audit & Compliance', icon: 'History', parentKey: null, requiredPermission: 'audit:read', sortOrder: 8, isVisible: true, isSystem: true },
-  { id: 'm-5a', menuKey: 'field-audit', label: 'Field & Security Logs', navLink: '/audit', icon: 'Circle', parentKey: 'audit-compliance', requiredPermission: 'audit:read', sortOrder: 1, isVisible: true },
-];
-
 const INITIAL_STATE: DynamicStoreState = {
   superMasterPassword: DEFAULT_SUPER_MASTER_PASSWORD,
   superMasterPasswordEnabled: true,
-  users: [
-    { id: 'u-1', username: 'superadmin', email: 'admin@omniclaim.internal', fullName: 'Chief Enterprise Admin', password: 'AdminOmniClaim2026!', roleSlug: 'SUPER_ADMIN', roleName: 'Super Administrator', isActive: true, isSuperAdmin: true, assignedAt: '2026-11-26' },
-  ],
-  roles: [
-    { id: 'role-super-admin', name: 'Super Administrator', slug: 'SUPER_ADMIN', description: 'Unrestricted enterprise administrative access', isSystem: true, permissions: ['*'] },
-  ],
+  users: [],
+  roles: [],
   permissionsCatalog: [],
   claims: [],
   policies: [],
@@ -207,7 +189,7 @@ const INITIAL_STATE: DynamicStoreState = {
   depreciationRules: [],
   automationRules: [],
   garages: [],
-  menus: FALLBACK_MENUS,
+  menus: [],
   settings: [],
   ledgerAccounts: [],
   journalEntries: [],
@@ -218,6 +200,8 @@ const INITIAL_STATE: DynamicStoreState = {
 
 export interface DynamicStoreContextType extends DynamicStoreState {
   isBackendConnected: boolean;
+  isStoreLoading: boolean;
+  backendError: string | null;
   refreshFromBackend: () => Promise<void>;
 
   updateSuperMasterPassword: (newPassword: string, enabled: boolean, actor: string) => void;
@@ -227,15 +211,15 @@ export interface DynamicStoreContextType extends DynamicStoreState {
 
   addUser: (user: Omit<DynamicUser, 'id' | 'assignedAt'>) => DynamicUser;
   updateUser: (id: string, patch: Partial<DynamicUser>) => void;
-  deleteUser: (id: string) => void;
+  deleteUser: (id: string) => Promise<ApiResponse>;
 
   addRole: (role: Omit<DynamicRole, 'id'>) => DynamicRole;
   updateRole: (id: string, patch: Partial<DynamicRole>) => void;
-  deleteRole: (id: string) => void;
+  deleteRole: (id: string) => Promise<ApiResponse>;
   updateRolePermissions: (roleIdOrSlug: string, permissions: string[]) => void;
   addPermission: (perm: Omit<DynamicPermission, 'id'>) => void;
   updatePermission: (id: string, patch: Partial<DynamicPermission>) => void;
-  deletePermission: (id: string) => void;
+  deletePermission: (id: string) => Promise<ApiResponse>;
 
   addClaim: (claim: Omit<DynamicClaim, 'id' | 'version'>) => DynamicClaim;
   updateClaim: (id: string, patch: Partial<DynamicClaim>) => void;
@@ -247,7 +231,7 @@ export interface DynamicStoreContextType extends DynamicStoreState {
 
   addPart: (part: Omit<VehiclePartCatalogDto, 'id'>) => void;
   updatePart: (id: string, patch: Partial<VehiclePartCatalogDto>) => void;
-  deletePart: (id: string) => void;
+  deletePart: (id: string) => Promise<ApiResponse>;
 
   addDepreciationRule: (rule: Omit<DepreciationRuleDto, 'id'>) => void;
   updateDepreciationRule: (id: string, patch: Partial<DepreciationRuleDto>) => void;
@@ -259,7 +243,7 @@ export interface DynamicStoreContextType extends DynamicStoreState {
 
   addGarage: (garage: Omit<RepairGarageDto, 'id'>) => void;
   updateGarage: (id: string, patch: Partial<RepairGarageDto>) => void;
-  deleteGarage: (id: string) => void;
+  deleteGarage: (id: string) => Promise<ApiResponse>;
 
   addMenu: (menu: Omit<DynamicMenuItemDto, 'id'>) => void;
   updateMenu: (id: string, patch: Partial<DynamicMenuItemDto>) => void;
@@ -284,6 +268,9 @@ const DynamicStoreContext = createContext<DynamicStoreContextType | undefined>(u
 export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DynamicStoreState>(INITIAL_STATE);
   const [isBackendConnected, setIsBackendConnected] = useState(false);
+  const [isStoreLoading, setIsStoreLoading] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const hasHydratedRef = useRef(false);
 
   // Maps temporary optimistic client IDs -> in-flight or resolved real PostgreSQL UUIDs
   // so immediate Edit/Delete right after Create NEVER sends a temp ID to the backend!
@@ -311,37 +298,78 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshFromBackend = useCallback(async () => {
-    const capturedSeq = mutationSeqRef.current;
-    const res = await apiRequest<Partial<DynamicStoreState>>('GET', '/api/v1/super-admin/bootstrap');
-    if (res.ok && res.data) {
-      setIsBackendConnected(true);
-      // CRITICAL: Discard stale bootstrap snapshots if any mutation is in flight
-      // OR if any new mutation began after this fetch was initiated!
-      if (inFlightMutationsRef.current > 0 || mutationSeqRef.current !== capturedSeq) {
+    if (typeof window !== 'undefined') {
+      const hasToken =
+        Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)) ||
+        Boolean(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY));
+      if (!hasToken) {
+        setIsBackendConnected(false);
+        setIsStoreLoading(false);
+        setBackendError(null);
         return;
       }
-      setState((prev) => ({
-        ...prev,
-        ...res.data,
-        menus: res.data?.menus && res.data.menus.length > 0 ? res.data.menus : prev.menus,
-      }));
+    }
+
+    const capturedSeq = mutationSeqRef.current;
+    if (!hasHydratedRef.current) {
+      setIsStoreLoading(true);
+    }
+    try {
+      const res = await apiRequest<Partial<DynamicStoreState>>('GET', '/api/v1/super-admin/bootstrap');
+      if (res.ok && res.data) {
+        hasHydratedRef.current = true;
+        setIsBackendConnected(true);
+        setBackendError(null);
+        // CRITICAL: Discard stale bootstrap snapshots if any mutation is in flight
+        // OR if any new mutation began after this fetch was initiated!
+        if (inFlightMutationsRef.current > 0 || mutationSeqRef.current !== capturedSeq) {
+          return;
+        }
+        setState((prev) => ({
+          ...prev,
+          ...res.data,
+          menus: res.data?.menus && res.data.menus.length > 0 ? res.data.menus : prev.menus,
+        }));
+      } else {
+        setIsBackendConnected(false);
+        setBackendError(
+          res.status === 0
+            ? 'Cannot reach OmniClaim API server (http://localhost:4000). Ensure the backend API is running.'
+            : res.status === 401
+              ? 'Your session has expired. Please sign in again.'
+              : res.error || `Failed to load data from server (HTTP ${res.status}).`,
+        );
+      }
+    } finally {
+      setIsStoreLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<DynamicStoreState>;
-          setState((prev) => ({ ...prev, ...parsed }));
-        }
-      } catch {
-        // ignore
-      }
+      // Remove any legacy cached store blob so ONLY live PostgreSQL data renders
+      localStorage.removeItem(STORAGE_KEY);
     }
     // Hydrate from live Neon PostgreSQL via NestJS API!
     refreshFromBackend();
+
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => {
+      hasHydratedRef.current = false;
+      refreshFromBackend();
+    };
+    const onAuthExpired = () => {
+      hasHydratedRef.current = false;
+      setIsBackendConnected(false);
+      setBackendError(null);
+      setState(INITIAL_STATE);
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    window.addEventListener(AUTH_EXPIRED_EVENT, onAuthExpired);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onAuthExpired);
+    };
   }, [refreshFromBackend]);
 
   const nowStamp = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -526,9 +554,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteUser = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/users/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/users/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -572,9 +603,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteRole = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, roles: prev.roles.filter((r) => r.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/rbac/roles/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/rbac/roles/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, roles: prev.roles.filter((r) => r.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -633,6 +667,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
         permissionsCatalog: prev.permissionsCatalog.map((p) => (p.id === id ? { ...p, ...patch } : p)),
       }));
       syncEntityMutation('PATCH', id, (rid) => `/api/v1/super-admin/permissions/${rid}`, {
+        ...(patch.groupName !== undefined ? { groupName: patch.groupName } : {}),
         ...(patch.module !== undefined ? { module: patch.module } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
       });
@@ -641,9 +676,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deletePermission = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, permissionsCatalog: prev.permissionsCatalog.filter((p) => p.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/permissions/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/permissions/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, permissionsCatalog: prev.permissionsCatalog.filter((p) => p.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -831,9 +869,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deletePart = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, partsCatalog: prev.partsCatalog.filter((p) => p.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/parts/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/parts/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, partsCatalog: prev.partsCatalog.filter((p) => p.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -996,9 +1037,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteGarage = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, garages: prev.garages.filter((g) => g.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/garages/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/garages/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, garages: prev.garages.filter((g) => g.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -1244,6 +1288,8 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
       value={{
         ...state,
         isBackendConnected,
+        isStoreLoading,
+        backendError,
         refreshFromBackend,
         updateSuperMasterPassword,
         appendSecurityAudit,

@@ -133,7 +133,7 @@ export class AuthService {
             role: {
               include: {
                 permissions: {
-                  include: { permission: true },
+                  include: { moduleMaster: true },
                 },
               },
             },
@@ -194,7 +194,7 @@ export class AuthService {
     } else {
       for (const ur of user.roles) {
         for (const rp of ur.role.permissions) {
-          permissionsSet.add(rp.permission.slug);
+          if (rp.moduleMaster?.slug) permissionsSet.add(rp.moduleMaster.slug);
         }
       }
     }
@@ -391,7 +391,7 @@ export class AuthService {
             roles: {
               include: {
                 role: {
-                  include: { permissions: { include: { permission: true } } },
+                  include: { permissions: { include: { moduleMaster: true } } },
                 },
               },
             },
@@ -448,7 +448,7 @@ export class AuthService {
     } else {
       for (const ur of user.roles) {
         for (const rp of ur.role.permissions) {
-          permissionsSet.add(rp.permission.slug);
+          if (rp.moduleMaster?.slug) permissionsSet.add(rp.moduleMaster.slug);
         }
       }
     }

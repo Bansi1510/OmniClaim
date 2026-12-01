@@ -117,7 +117,7 @@ describe('Database Migration SQL & Full-Schema Idempotent Seeder Verification', 
     });
 
     const mockPrisma: any = {
-      permission: makeUpsertMock('permission'),
+      moduleMaster: makeUpsertMock('moduleMaster'),
       role: makeUpsertMock('role'),
       rolePermission: makeUpsertMock('rolePermission'),
       user: makeUpsertMock('user'),

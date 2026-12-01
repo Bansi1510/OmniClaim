@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { DependencyConflictException } from '../../common/exceptions/dependency-conflict.exception';
 import {
   Prisma,
   PolicyApplicationStatus,
@@ -170,9 +171,13 @@ export class PolicyApplicationsService {
     if (!existing) throw new NotFoundException(`VehicleType ${id} not found.`);
 
     if (existing._count.products > 0) {
-      return this.prisma.vehicleType.update({
-        where: { id },
-        data: { isActive: false },
+      throw new DependencyConflictException({
+        parentType: 'Vehicle Type',
+        parentId: id,
+        parentName: existing.name,
+        childType: 'Policy Products',
+        childCount: existing._count.products,
+        childManagementPath: '/master-setup/products',
       });
     }
     return this.prisma.vehicleType.delete({ where: { id } });
@@ -236,14 +241,28 @@ export class PolicyApplicationsService {
   async deleteCategory(id: string) {
     const existing = await this.prisma.policyCategory.findUnique({
       where: { id },
-      include: { _count: { select: { products: true } } },
+      include: { _count: { select: { products: true, vehicleTypes: true } } },
     });
     if (!existing) throw new NotFoundException(`PolicyCategory ${id} not found.`);
 
+    if (existing._count.vehicleTypes > 0) {
+      throw new DependencyConflictException({
+        parentType: 'Insurance Category',
+        parentId: id,
+        parentName: existing.name,
+        childType: 'Vehicle Types',
+        childCount: existing._count.vehicleTypes,
+        childManagementPath: '/master-setup/vehicle-types',
+      });
+    }
     if (existing._count.products > 0) {
-      return this.prisma.policyCategory.update({
-        where: { id },
-        data: { isActive: false },
+      throw new DependencyConflictException({
+        parentType: 'Insurance Category',
+        parentId: id,
+        parentName: existing.name,
+        childType: 'Policy Products',
+        childCount: existing._count.products,
+        childManagementPath: '/master-setup/products',
       });
     }
     return this.prisma.policyCategory.delete({ where: { id } });
@@ -256,10 +275,24 @@ export class PolicyApplicationsService {
     });
     if (!existing) throw new NotFoundException(`PolicyProduct ${id} not found.`);
 
-    if (existing._count.applications > 0 || existing._count.policies > 0) {
-      return this.prisma.policyProduct.update({
-        where: { id },
-        data: { isActive: false },
+    if (existing._count.policies > 0) {
+      throw new DependencyConflictException({
+        parentType: 'Policy Product',
+        parentId: id,
+        parentName: existing.name,
+        childType: 'Issued Policies',
+        childCount: existing._count.policies,
+        childManagementPath: '/policies',
+      });
+    }
+    if (existing._count.applications > 0) {
+      throw new DependencyConflictException({
+        parentType: 'Policy Product',
+        parentId: id,
+        parentName: existing.name,
+        childType: 'Policy Applications',
+        childCount: existing._count.applications,
+        childManagementPath: '/policies',
       });
     }
     return this.prisma.policyProduct.delete({ where: { id } });

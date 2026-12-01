@@ -37,26 +37,11 @@ export default function RoleRightsAssignmentPage({ params }: { params: Promise<{
   const roleName = targetRole?.name || searchParams.get('name') || 'Role';
   const roleSlug = targetRole?.slug || searchParams.get('slug') || 'ROLE';
 
-  const GROUP_MAP: Record<string, string> = {
-    POLICIES: 'Operations',
-    UNDERWRITING: 'Operations',
-    CLAIMS: 'Operations',
-    RECONCILIATION: 'Operations',
-    FRAUD: 'Operations',
-    LEDGER: 'Operations',
-    REPORTS: 'Operations',
-    MASTER_DATA: 'Administration',
-    RBAC: 'Administration',
-    SETTINGS: 'Administration',
-    AUDIT: 'Administration',
-    SUPER_ADMIN: 'Administration',
-  };
-
   const groupSections = useMemo(() => {
     const groups = new Map<string, Map<string, typeof permissionsCatalog>>();
     for (const p of permissionsCatalog) {
       const mod = p.module || 'GENERAL';
-      const groupName = p.groupName || GROUP_MAP[mod] || 'Administration';
+      const groupName = p.groupName || 'Operations';
       if (!groups.has(groupName)) {
         groups.set(groupName, new Map());
       }

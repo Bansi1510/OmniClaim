@@ -12,6 +12,8 @@ OmniClaim uses **PostgreSQL 16** with **`pgvector`** and **Prisma ORM** ([schema
 4. `20261127010000_add_policy_application_system` — Creates `PolicyCategory`, `PolicyProduct`, `PolicyApplication`, `PolicyApplicationDocument`, `InsuranceQuote`, `UnderwritingReview`, `PolicyPayment`, `PolicyEndorsement`, and `PolicyRenewal`, and extends `Policy`.
 5. `20261127020000_feature1_camera_and_feature2_vehicle_types` — Creates `VehicleType` (`@@unique([categoryId, code])`) linked to `PolicyCategory`, `PolicyProduct` (adding `vehicleTypeId`, `eligibilityJson`, `exclusionsJson`, `addonsJson`), `PolicyApplication`, and `Policy`; extends `ClaimEvidence` with `captureStep`, `captureSource`, `checksumSha256`, `uploadedById`, `serverUploadedAt`, and `exceptionReason`.
 6. `20261127030000_user_must_change_password` — Adds `User.mustChangePassword` (`Boolean`, default `false`) for enforcing initial common password change after login.
+7. `20261127040000_permission_group_name` — Adds `Permission.groupName` (`String`, default `'Operations'`) for DB-driven `Group → Module → Rights` RBAC hierarchy.
+7. `20261127040000_permission_group_name` — Adds `Permission.groupName` (`String`, default `'Operations'`) for DB-driven `Group → Module → Rights` RBAC hierarchy.
 
 ---
 
@@ -46,4 +48,8 @@ npx --yes pnpm --filter @omniclaim/database build
 
 # Run idempotent database seeder (41 permissions, 6 roles, 5 users, 5 categories, 3 vehicle types, 10 products, 18 menus)
 npx --yes pnpm --filter @omniclaim/database run db:seed
+
+# College ERP-style JSON seeder export & reset/re-seed (without timestamps)
+npx --yes pnpm --filter @omniclaim/database run seeder:export
+npx --yes pnpm --filter @omniclaim/database run seeder:reset-run
 ```
