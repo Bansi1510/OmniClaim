@@ -112,12 +112,36 @@
     "description": "Dynamically add, edit, reorder, or hide navigation menus"
   },
   {
+    "id": "5ec168d5-5a0c-443a-b5e1-3f10805a2860",
+    "slug": "settings:change_password",
+    "groupName": "Administration",
+    "module": "SETTINGS",
+    "displayName": "Access Change Password settings and update account password",
+    "description": "Access Change Password settings and update account password"
+  },
+  {
     "id": "f9d03b7a-af1e-4944-9d5b-2507559a9740",
     "slug": "settings:manage",
     "groupName": "Administration",
     "module": "SETTINGS",
     "displayName": "Modify dynamic system settings and master security controls",
     "description": "Modify dynamic system settings and master security controls"
+  },
+  {
+    "id": "3a35f369-5205-41e2-940d-a830eb505fd4",
+    "slug": "settings:read",
+    "groupName": "Administration",
+    "module": "SETTINGS",
+    "displayName": "Access the Settings menu and view portal configuration",
+    "description": "Access the Settings menu and view portal configuration"
+  },
+  {
+    "id": "bb27aa69-8d10-4fa8-bd03-cbcfb1e1cce8",
+    "slug": "settings:theme_setup",
+    "groupName": "Administration",
+    "module": "SETTINGS",
+    "displayName": "Access Theme Setup and customize portal color palettes",
+    "description": "Access Theme Setup and customize portal color palettes"
   },
   {
     "id": "dce73a33-9afa-4f35-be82-c8c58e6d408f",

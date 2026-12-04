@@ -79,6 +79,9 @@ export async function seedOmniClaimDatabase(prisma: PrismaClient): Promise<SeedS
     { slug: 'products:manage', module: 'UNDERWRITING', description: 'Configure insurance policy categories, products, and pricing plans' },
     { slug: 'rules:manage', module: 'MASTER_DATA', description: 'Add, edit, or delete dynamic STP, Fraud & Depreciation rules' },
     { slug: 'garages:manage', module: 'MASTER_DATA', description: 'Add, edit, blacklist, or delete repair garages' },
+    { slug: 'settings:read', module: 'SETTINGS', description: 'Access the Settings menu and view portal configuration' },
+    { slug: 'settings:theme_setup', module: 'SETTINGS', description: 'Access Theme Setup and customize portal color palettes' },
+    { slug: 'settings:change_password', module: 'SETTINGS', description: 'Access Change Password settings and update account password' },
     { slug: 'settings:manage', module: 'SETTINGS', description: 'Modify dynamic system settings and master security controls' },
     { slug: 'menus:manage', module: 'SETTINGS', description: 'Dynamically add, edit, reorder, or hide navigation menus' },
     { slug: 'reports:read', module: 'REPORTS', description: 'Inspect executive analytics and reports' },
@@ -320,6 +323,9 @@ export async function seedOmniClaimDatabase(prisma: PrismaClient): Promise<SeedS
     { menuKey: 'user-access', label: 'User Role Assignment', navLink: '/admin/users', icon: 'Circle', parentKey: 'setup-rbac', requiredPermission: 'rbac:users_assign', sortOrder: 3, isSystem: false },
     { menuKey: 'audit-compliance', label: 'Audit & Compliance', navLink: null, icon: 'History', parentKey: null, requiredPermission: 'audit:read', sortOrder: 8, isSystem: true },
     { menuKey: 'field-audit', label: 'Field & Security Logs', navLink: '/audit', icon: 'Circle', parentKey: 'audit-compliance', requiredPermission: 'audit:read', sortOrder: 1, isSystem: false },
+    { menuKey: 'settings-menu', label: 'Settings', navLink: null, icon: 'Settings', parentKey: null, requiredPermission: 'settings:read', sortOrder: 10, isSystem: true },
+    { menuKey: 'theme-setup', label: 'Theme Setup', navLink: '/settings/theme-setup', icon: 'Palette', parentKey: 'settings-menu', requiredPermission: 'settings:theme_setup', sortOrder: 1, isSystem: false },
+    { menuKey: 'change-password', label: 'Change Password', navLink: '/settings/change-password', icon: 'Lock', parentKey: 'settings-menu', requiredPermission: 'settings:change_password', sortOrder: 2, isSystem: false },
   ];
 
   for (const m of menusData) {

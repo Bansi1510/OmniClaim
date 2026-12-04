@@ -854,6 +854,30 @@ export class PolicyApplicationsService {
         },
       });
 
+      if ((tx as any).policyVersion?.create) {
+        await (tx as any).policyVersion.create({
+          data: {
+            policyId: policy.id,
+            versionNumber: 1,
+            productId: app.productId,
+            productVersion: app.productVersionSnapshot || app.product.version || 1,
+            coverageLimit: targetQuote.coverageAmount,
+            baseDeductible: targetQuote.deductible,
+            annualPremium: targetQuote.totalPremium,
+            effectiveFrom: startDate,
+            effectiveTo: endDate,
+            productSnapshotJson: {
+              productCode: app.product.productCode,
+              productName: app.product.name,
+              quoteNumber: targetQuote.quoteNumber,
+              exclusionsJson: app.product.exclusionsJson,
+              addonsJson: app.product.addonsJson,
+            },
+            createdById: actor.id,
+          },
+        });
+      }
+
       return {
         idempotentReplay: false,
         payment,
@@ -913,6 +937,35 @@ export class PolicyApplicationsService {
         include: { endorsements: true, renewals: true },
       });
 
+      if ((tx as any).policyVersion?.findFirst) {
+        const now = new Date();
+        const latestVer = await (tx as any).policyVersion.findFirst({
+          where: { policyId },
+          orderBy: { versionNumber: 'desc' },
+        });
+        if (latestVer) {
+          await (tx as any).policyVersion.update({
+            where: { id: latestVer.id },
+            data: { effectiveTo: now },
+          });
+        }
+        await (tx as any).policyVersion.create({
+          data: {
+            policyId,
+            versionNumber: (latestVer?.versionNumber || 0) + 1,
+            productId: policy.productId,
+            productVersion: latestVer?.productVersion || 1,
+            coverageLimit: updatedPolicy.coverageLimit,
+            baseDeductible: updatedPolicy.baseDeductible,
+            annualPremium: updatedPolicy.annualPremium,
+            effectiveFrom: now,
+            effectiveTo: updatedPolicy.endDate,
+            endorsementId: endorsement.id,
+            createdById: actor.id,
+          },
+        });
+      }
+
       return { endorsement, policy: updatedPolicy };
     });
   }
@@ -953,6 +1006,34 @@ export class PolicyApplicationsService {
         },
         include: { endorsements: true, renewals: true },
       });
+
+      if ((tx as any).policyVersion?.findFirst) {
+        const latestVer = await (tx as any).policyVersion.findFirst({
+          where: { policyId },
+          orderBy: { versionNumber: 'desc' },
+        });
+        if (latestVer && !latestVer.effectiveTo) {
+          await (tx as any).policyVersion.update({
+            where: { id: latestVer.id },
+            data: { effectiveTo: newStart },
+          });
+        }
+        await (tx as any).policyVersion.create({
+          data: {
+            policyId,
+            versionNumber: (latestVer?.versionNumber || 0) + 1,
+            productId: policy.productId,
+            productVersion: latestVer?.productVersion || 1,
+            coverageLimit: updatedPolicy.coverageLimit,
+            baseDeductible: updatedPolicy.baseDeductible,
+            annualPremium: updatedPolicy.annualPremium,
+            effectiveFrom: newStart,
+            effectiveTo: newEnd,
+            renewalId: renewal.id,
+            createdById: actor.id,
+          },
+        });
+      }
 
       return { renewal, policy: updatedPolicy };
     });

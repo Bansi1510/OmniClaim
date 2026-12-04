@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import 'devextreme/dist/css/dx.light.css';
 import './globals.css';
 import { DynamicStoreProvider } from '@/hooks/use-dynamic-store';
 import { PermissionsProvider } from '@/hooks/use-permissions';

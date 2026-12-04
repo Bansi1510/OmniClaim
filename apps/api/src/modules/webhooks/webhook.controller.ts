@@ -4,6 +4,7 @@ import {
   Body,
   Headers,
   UnauthorizedException,
+  NotFoundException,
   Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
@@ -13,7 +14,8 @@ import { ReconciliationService } from '../reconciliation/reconciliation.service'
 import { ActuarialService } from '../actuarial/actuarial.service';
 import { FraudEngineService } from '../fraud/fraud.service';
 import { StpRuleEngineService } from '../stp/stp.service';
-import { ClaimStatus, VehiclePartType, MaterialType, DamageSeverity, Prisma } from '@omniclaim/database';
+import { ClaimStatus, VehiclePartType, MaterialType, DamageSeverity, Prisma, AiJobStatus } from '@omniclaim/database';
+import { ErrorMessage } from '@omniclaim/shared-types';
 import * as crypto from 'crypto';
 
 @ApiTags('AI Webhooks')
@@ -41,14 +43,15 @@ export class WebhookController {
   }
 
   private matchesSignature(raw: string, signature: string): boolean {
+    if (typeof signature !== 'string' || !signature.trim()) return false;
+    const normalized = signature.trim().replace(/^sha256=/i, '');
     const expected = crypto
       .createHmac('sha256', this.hmacSecret)
       .update(raw)
       .digest('hex');
     return (
-      typeof signature === 'string' &&
-      signature.length === expected.length &&
-      crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), Buffer.from(expected, 'utf8'))
+      normalized.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(normalized, 'utf8'), Buffer.from(expected, 'utf8'))
     );
   }
 
@@ -76,15 +79,51 @@ export class WebhookController {
 
     if (!isValid) {
       this.logger.warn(`Rejected AI webhook for claim ${payload?.claimId}: invalid HMAC signature`);
-      throw new UnauthorizedException('Invalid HMAC-SHA256 signature.');
+      throw new UnauthorizedException(ErrorMessage.INVALID_HMAC_SIGNATURE);
     }
 
-    const { claimId, damages, billItems, imageFeatures } = payload;
-    this.logger.log(`Processing AI inference results for claim ${claimId}...`);
+    const { claimId, jobId, idempotencyKey, modelVersion, damages, billItems, imageFeatures } = payload;
+    if (!claimId) {
+      throw new NotFoundException('Webhook payload missing claimId.');
+    }
+    const existingClaim = await this.prisma.claim.findUnique({
+      where: { id: claimId },
+      select: { id: true },
+    });
+    if (!existingClaim) {
+      throw new NotFoundException(`Claim ${claimId} not found.`);
+    }
 
-    // 2. Persist AI evidence/damage/OCR records atomically without wrapping downstream independent transactions
+    // Idempotent AI job callback check (prevents duplicate damage/bill rows on webhook replay)
+    const effectiveJob = jobId
+      ? await this.prisma.aiProcessingJob.findUnique({ where: { id: jobId } })
+      : idempotencyKey
+        ? await this.prisma.aiProcessingJob.findUnique({ where: { idempotencyKey } })
+        : null;
+
+    if (effectiveJob && effectiveJob.status === AiJobStatus.COMPLETED) {
+      this.logger.warn(`Idempotent AI webhook replay ignored for job ${effectiveJob.id} (claim ${claimId}).`);
+      return {
+        success: true,
+        idempotentReplay: true,
+        claimId,
+        jobId: effectiveJob.id,
+      };
+    }
+
+    const damageList = Array.isArray(damages) ? damages : [];
+    const avgConfidence =
+      damageList.length > 0
+        ? damageList.reduce((sum: number, d: any) => sum + Number(d.confidence || 0), 0) / damageList.length
+        : 1;
+    const requiresHumanReview = avgConfidence < 0.75 || payload.status === 'FAILED';
+    const resolvedModelVersion = modelVersion || effectiveJob?.modelVersion || 'yolov8n-paddleocr-v1';
+
+    this.logger.log(`Processing AI inference results for claim ${claimId} (model=${resolvedModelVersion}, avgConf=${avgConfidence.toFixed(2)})...`);
+
+    // 2. Persist AI evidence/damage/OCR records atomically while preserving original AI findings
     await this.prisma.$transaction(async (tx) => {
-      for (const d of damages || []) {
+      for (const d of damageList) {
         await tx.detectedDamage.create({
           data: {
             claimId,
@@ -95,6 +134,8 @@ export class WebhookController {
             confidence: d.confidence,
             boundingBoxJson: d.boundingBox,
             repairAction: d.recommendedAction,
+            modelVersion: resolvedModelVersion,
+            aiJobId: effectiveJob?.id || jobId || null,
           },
         });
       }
@@ -121,6 +162,38 @@ export class WebhookController {
           },
         });
       }
+
+      await tx.aIDamageAssessment.upsert({
+        where: { claimId },
+        create: {
+          claimId,
+          assessmentJson: payload,
+          originalAssessmentJson: payload,
+          modelVersion: resolvedModelVersion,
+          aiJobId: effectiveJob?.id || jobId || null,
+          manualReviewReq: requiresHumanReview,
+        },
+        update: {
+          assessmentJson: payload,
+          modelVersion: resolvedModelVersion,
+          aiJobId: effectiveJob?.id || jobId || null,
+          manualReviewReq: requiresHumanReview,
+        },
+      });
+
+      if (effectiveJob) {
+        await tx.aiProcessingJob.update({
+          where: { id: effectiveJob.id },
+          data: {
+            status: AiJobStatus.COMPLETED,
+            modelVersion: resolvedModelVersion,
+            avgConfidence,
+            requiresHumanReview,
+            rawResultJson: payload,
+            completedAt: new Date(),
+          },
+        });
+      }
     });
 
     // 3. Run downstream verification engines
@@ -137,15 +210,18 @@ export class WebhookController {
     // 4. Evaluate STP eligibility (advisory recommendation only; never directly settles payout)
     const stpResult = await this.stpService.evaluateAndExecuteStp(claimId, actorUserId);
 
-    // 5. Route AI_PROCESSING -> TRIAGE_PENDING via FSM
+    // 5. Route AI_PROCESSING -> MANUAL_REVIEW (if low confidence) or TRIAGE_PENDING via FSM
     const claim = await this.prisma.claim.findUniqueOrThrow({ where: { id: claimId } });
     if (claim.status === ClaimStatus.AI_PROCESSING && systemUser) {
+      const targetStatus = requiresHumanReview ? ClaimStatus.MANUAL_REVIEW : ClaimStatus.TRIAGE_PENDING;
       await this.fsmService.executeTransition({
         claimId,
-        targetStatus: ClaimStatus.TRIAGE_PENDING,
+        targetStatus,
         expectedVersion: claim.version,
         userId: systemUser.id,
-        reason: `AI Analysis complete (${stpResult.recommendation}); routed to Adjuster Triage queue`,
+        reason: requiresHumanReview
+          ? `Low AI confidence (${avgConfidence.toFixed(2)} < 0.75); routed to Manual Adjuster Review`
+          : `AI Analysis complete (${stpResult.recommendation}); routed to Adjuster Triage queue`,
       });
     }
 

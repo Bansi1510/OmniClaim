@@ -28,6 +28,7 @@ export class ActuarialService {
         where: { id: claimId },
         include: {
           policy: true,
+          policyVersion: true,
           reconciliation: {
             include: {
               items: {
@@ -119,8 +120,10 @@ export class ActuarialService {
       const netParts = grossParts.sub(totalDepreciation);
       const grossPayable = netParts.add(laborApproved);
 
-      // Deductible and Sub-Limits
-      const deductible = claim.policy.baseDeductible;
+      // Evaluate against historical PolicyVersion terms active on incident date (fallback to Policy)
+      const effectiveTerms = (claim as any).policyVersion || claim.policy;
+      const deductible = effectiveTerms.baseDeductible;
+      const coverageLimit = effectiveTerms.coverageLimit;
       const salvageValue = new Prisma.Decimal(0);
 
       // Net Payout cannot be negative
@@ -130,8 +133,8 @@ export class ActuarialService {
       }
 
       // Cap at policy coverage limit
-      if (netPayout.greaterThan(claim.policy.coverageLimit)) {
-        netPayout = claim.policy.coverageLimit;
+      if (netPayout.greaterThan(coverageLimit)) {
+        netPayout = coverageLimit;
       }
 
       // Check STP qualification against dynamic STP_MAX_PAYOUT setting

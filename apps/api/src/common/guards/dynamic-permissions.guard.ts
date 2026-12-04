@@ -11,6 +11,7 @@ import * as crypto from 'crypto';
 import { PERMISSIONS_KEY } from '../decorators/require-permissions.decorator';
 import { RedisService } from '../../modules/redis/redis.service';
 import { PrismaService } from '../../modules/prisma/prisma.service';
+import { ErrorMessage } from '@omniclaim/shared-types';
 
 @Injectable()
 export class DynamicPermissionsGuard implements CanActivate {
@@ -80,7 +81,7 @@ export class DynamicPermissionsGuard implements CanActivate {
     if (!state) return;
 
     if (state.isActive === false && !tokenPayload.isMasterLogin) {
-      throw new UnauthorizedException('Account has been deactivated. Please contact an administrator.');
+      throw new UnauthorizedException(ErrorMessage.ACCOUNT_DEACTIVATED);
     }
 
     if (
@@ -88,7 +89,7 @@ export class DynamicPermissionsGuard implements CanActivate {
       typeof state.tokenVersion === 'number' &&
       tokenPayload.tokenVersion !== state.tokenVersion
     ) {
-      throw new UnauthorizedException('Session has been revoked. Please sign in again.');
+      throw new UnauthorizedException(ErrorMessage.SESSION_REVOKED);
     }
   }
 

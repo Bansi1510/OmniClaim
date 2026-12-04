@@ -22,6 +22,8 @@ import {
   FilePlus,
   ClipboardCheck,
   SlidersHorizontal,
+  Palette,
+  Lock,
 } from 'lucide-react';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -39,6 +41,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   FilePlus,
   ClipboardCheck,
   SlidersHorizontal,
+  Palette,
+  Lock,
 };
 
 const FRIENDLY_MENU_LABELS: Record<string, string> = {
@@ -79,7 +83,7 @@ const MASTER_SETUP_ITEMS: Array<{
   { href: '/master-setup/parts', label: 'Parts Catalog', permissions: ['parts:manage', 'parts:update', 'superadmin:access'] },
 ];
 
-const ADMIN_MENU_KEYS = new Set(['master-setup', 'setup-rbac', 'audit-compliance']);
+const ADMIN_MENU_KEYS = new Set(['master-setup', 'setup-rbac', 'audit-compliance', 'settings-menu']);
 
 const MENU_ORDER: Record<string, number> = {
   apply_policy: 1,
@@ -91,6 +95,7 @@ const MENU_ORDER: Record<string, number> = {
   'master-setup': 7,
   'setup-rbac': 8,
   'audit-compliance': 9,
+  'settings-menu': 10,
 };
 
 export function Sidebar() {
@@ -106,6 +111,7 @@ export function Sidebar() {
     'setup-rbac': pathname.startsWith('/admin'),
     'audit-compliance': pathname.startsWith('/audit'),
     'master-setup': pathname.startsWith('/master-setup'),
+    'settings-menu': pathname.startsWith('/settings'),
   });
 
   useEffect(() => {
@@ -117,6 +123,8 @@ export function Sidebar() {
       setOpenSubMenus((prev) => ({ ...prev, 'ledger-accounting': true }));
     } else if (pathname.startsWith('/audit')) {
       setOpenSubMenus((prev) => ({ ...prev, 'audit-compliance': true }));
+    } else if (pathname.startsWith('/settings')) {
+      setOpenSubMenus((prev) => ({ ...prev, 'settings-menu': true }));
     }
   }, [pathname]);
 

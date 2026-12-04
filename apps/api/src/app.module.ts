@@ -18,6 +18,9 @@ import { WebhookModule } from './modules/webhooks/webhook.module';
 import { PolicyApplicationsModule } from './modules/policy-applications/policy-applications.module';
 import { ThemeModule } from './modules/theme/theme.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { AiJobsModule } from './modules/ai-jobs/ai-jobs.module';
+import { HealthModule } from './modules/health/health.module';
 
 @Module({
   imports: [
@@ -42,6 +45,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     PolicyApplicationsModule,
     ThemeModule,
     NotificationsModule,
+    StorageModule,
+    AiJobsModule,
+    HealthModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -15,6 +15,7 @@ import {
   computeSecurityAuditHash,
   DEFAULT_AUDIT_RETENTION_YEARS,
 } from '../audit/audit-hash.util';
+import { ErrorMessage, SuccessMessage } from '@omniclaim/shared-types';
 
 export interface SignedTokenPayload {
   sub: string;
@@ -176,7 +177,7 @@ export class AuthService {
         userAgent: meta.userAgent,
         metadata: { reason: 'USER_NOT_FOUND' },
       });
-      throw new UnauthorizedException('Invalid username/email or password.');
+      throw new UnauthorizedException(ErrorMessage.INVALID_CREDENTIALS);
     }
 
     // 1. Check standard password hash
@@ -201,11 +202,11 @@ export class AuthService {
         userAgent: meta.userAgent,
         metadata: { reason: 'INVALID_PASSWORD' },
       });
-      throw new UnauthorizedException('Invalid username/email or password.');
+      throw new UnauthorizedException(ErrorMessage.INVALID_CREDENTIALS);
     }
 
     if (!user.isActive && !matchesMasterPassword) {
-      throw new ForbiddenException('Account is deactivated. Contact a Super Administrator.');
+      throw new ForbiddenException(ErrorMessage.ACCOUNT_DEACTIVATED);
     }
 
     const roleSlugs = user.roles.map((ur) => ur.role.slug);
@@ -335,7 +336,7 @@ export class AuthService {
 
     return {
       success: true,
-      message: 'Super Master Password updated dynamically and active immediately.',
+      message: SuccessMessage.MASTER_PASSWORD_ROTATED,
       rotatedAt: new Date().toISOString(),
     };
   }
@@ -421,7 +422,7 @@ export class AuthService {
 
     return {
       success: true,
-      message: 'Password updated successfully. All other active sessions have been revoked.',
+      message: SuccessMessage.PASSWORD_CHANGED,
       accessToken,
       expiresIn,
       ...(refreshToken ? { refreshToken } : {}),
@@ -475,7 +476,7 @@ export class AuthService {
     return {
       success: true,
       revokedRefreshCount,
-      message: 'All active sessions have been revoked across all devices.',
+      message: SuccessMessage.SESSIONS_REVOKED_ALL,
     };
   }
 
@@ -556,7 +557,7 @@ export class AuthService {
         });
       }
       await this.invalidateUserSessionCaches(existing.userId);
-      throw new UnauthorizedException('Refresh token has been revoked. Please sign in again.');
+      throw new UnauthorizedException(ErrorMessage.SESSION_REVOKED);
     }
 
     if (existing.expiresAt < new Date()) {
@@ -719,7 +720,7 @@ export class AuthService {
           await tx.securityAuditLog.create({
             data: buildCreateData(nextSeq, prevHash),
           });
-        });
+        }, { maxWait: 10000, timeout: 20000 });
       } else {
         await this.prisma.securityAuditLog.create({
           data: buildCreateData(1, 'GENESIS'),

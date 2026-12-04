@@ -84,6 +84,20 @@
     "isSystem": false
   },
   {
+    "id": "fab5b4f1-78dd-4ed6-8f1e-e61507969e8a",
+    "menuKey": "theme-setup",
+    "label": "Theme Setup",
+    "navLink": "/settings/theme-setup",
+    "icon": "Palette",
+    "parentKey": "settings-menu",
+    "requiredPermission": "settings:theme_setup",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 1,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
     "id": "887faf02-e460-4ea1-bc16-21db82b47671",
     "menuKey": "triage-queue",
     "label": "Triage Queue",
@@ -94,6 +108,20 @@
     "badgeName": null,
     "badgeColor": null,
     "sortOrder": 1,
+    "isVisible": true,
+    "isSystem": false
+  },
+  {
+    "id": "f9c156f3-4207-4e70-9282-ba954e7f07f5",
+    "menuKey": "change-password",
+    "label": "Change Password",
+    "navLink": "/settings/change-password",
+    "icon": "Lock",
+    "parentKey": "settings-menu",
+    "requiredPermission": "settings:change_password",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 2,
     "isVisible": true,
     "isSystem": false
   },
@@ -374,6 +402,20 @@
     "badgeName": null,
     "badgeColor": null,
     "sortOrder": 9,
+    "isVisible": true,
+    "isSystem": true
+  },
+  {
+    "id": "64886d64-cb6a-414a-b0c1-512a9930bbb7",
+    "menuKey": "settings-menu",
+    "label": "Settings",
+    "navLink": null,
+    "icon": "Settings",
+    "parentKey": null,
+    "requiredPermission": "settings:read",
+    "badgeName": null,
+    "badgeColor": null,
+    "sortOrder": 10,
     "isVisible": true,
     "isSystem": true
   }

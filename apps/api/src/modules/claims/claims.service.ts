@@ -12,6 +12,8 @@ import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClaimFsmService } from '../fsm/claim-fsm.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RedisService } from '../redis/redis.service';
+import { StorageService } from '../storage/storage.service';
 import {
   CreateClaimDto,
   UpdateClaimDto,
@@ -23,6 +25,7 @@ import {
   StaffExceptionEvidenceDto,
 } from './dto/claims.dto';
 import { ClaimStatus, FraudRiskTier } from '@omniclaim/database';
+import { ErrorCode, ErrorMessage, getErrorMessage } from '@omniclaim/shared-types';
 
 @Injectable()
 export class ClaimsService {
@@ -32,6 +35,8 @@ export class ClaimsService {
     private readonly prisma: PrismaService,
     private readonly fsmService: ClaimFsmService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly redis?: RedisService,
+    @Optional() private readonly storageService?: StorageService,
   ) {}
 
   /**
@@ -48,26 +53,40 @@ export class ClaimsService {
       ? await this.prisma.policy.findUnique({ where: { id: dto.policyId } })
       : dto.policyNumber
         ? await this.prisma.policy.findUnique({ where: { policyNumber: dto.policyNumber } })
-        : await this.prisma.policy.findFirst({ where: { isActive: true } });
+        : await this.prisma.policy.findFirst({ where: { isActive: true, archivedAt: null } });
 
     if (!policy) {
       throw new NotFoundException(`Policy ${dto.policyId || dto.policyNumber} not found.`);
     }
 
-    if (!policy.isActive) {
-      throw new BadRequestException(`Policy ${policy.policyNumber} is inactive or lapsed.`);
+    if (!policy.isActive || policy.archivedAt) {
+      throw new BadRequestException(getErrorMessage(ErrorCode.INACTIVE_OR_ARCHIVED_POLICY, policy.policyNumber));
     }
 
     const claimNumber = this.generateClaimNumber();
+    const incidentDate = dto.incidentDate ? new Date(dto.incidentDate) : new Date();
     const actor = await this.prisma.user.findUnique({ where: { id: userId } })
       || await this.prisma.user.findFirst({ where: { isSuperAdmin: true } });
+
+    // Resolve historical PolicyVersion effective on incidentDate (if PolicyVersion rows exist)
+    const matchedPolicyVersion = this.prisma.policyVersion?.findFirst
+      ? await this.prisma.policyVersion.findFirst({
+          where: {
+            policyId: policy.id,
+            effectiveFrom: { lte: incidentDate },
+            OR: [{ effectiveTo: null }, { effectiveTo: { gte: incidentDate } }],
+          },
+          orderBy: { versionNumber: 'desc' },
+        })
+      : null;
 
     const claim = await this.prisma.claim.create({
       data: {
         claimNumber,
         policyId: policy.id,
+        ...(matchedPolicyVersion ? { policyVersionId: matchedPolicyVersion.id } : {}),
         status: dto.status || ClaimStatus.TRIAGE_PENDING,
-        incidentDate: dto.incidentDate ? new Date(dto.incidentDate) : new Date(),
+        incidentDate,
         incidentLatitude: dto.incidentLatitude ?? 37.7749,
         incidentLongitude: dto.incidentLongitude ?? -122.4194,
         incidentDescription: dto.incidentDescription || 'Submitted via OmniClaim Command Center',
@@ -280,27 +299,54 @@ export class ClaimsService {
   }
 
   async acquireLock(claimId: string, userId: string) {
-    const expiresAt = new Date(Date.now() + 60 * 1000); // 60s lease
+    const ttlSeconds = 60;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
 
-    return this.prisma.claimLock.upsert({
-      where: { claimId },
-      update: {
-        userId,
-        lockedAt: new Date(),
-        expiresAt,
-      },
-      create: {
-        claimId,
-        userId,
-        expiresAt,
-      },
-      include: {
-        user: { select: { fullName: true, email: true } },
-      },
+    if (this.redis) {
+      const distLock = await this.redis.acquireDistributedLock(`lock:claim:${claimId}`, userId, ttlSeconds);
+      if (!distLock.acquired) {
+        throw new ConflictException(
+          getErrorMessage(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, `Claim ${claimId} locked by ${distLock.currentOwner}`),
+        );
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.claimLock.findUnique({
+        where: { claimId },
+        include: { user: { select: { fullName: true, email: true } } },
+      });
+
+      if (existing && existing.userId !== userId && existing.expiresAt > now) {
+        throw new ConflictException(
+          `Claim is currently locked by ${existing.user?.fullName || existing.userId} until ${existing.expiresAt.toISOString()}.`,
+        );
+      }
+
+      return tx.claimLock.upsert({
+        where: { claimId },
+        update: {
+          userId,
+          lockedAt: now,
+          expiresAt,
+        },
+        create: {
+          claimId,
+          userId,
+          expiresAt,
+        },
+        include: {
+          user: { select: { fullName: true, email: true } },
+        },
+      });
     });
   }
 
   async releaseLock(claimId: string, userId: string) {
+    if (this.redis) {
+      await this.redis.releaseDistributedLock(`lock:claim:${claimId}`, userId);
+    }
     await this.prisma.claimLock.deleteMany({
       where: { claimId, userId },
     });
@@ -310,6 +356,9 @@ export class ClaimsService {
   async updateClaim(claimId: string, dto: UpdateClaimDto, userId: string) {
     const existing = await this.prisma.claim.findUnique({ where: { id: claimId }, include: { policy: true } });
     if (!existing) throw new NotFoundException(`Claim ${claimId} not found.`);
+    if (existing.archivedAt) {
+      throw new ConflictException(getErrorMessage(ErrorCode.ARCHIVED_RECORD, existing.claimNumber));
+    }
 
     const updated = await this.prisma.claim.update({
       where: { id: claimId },
@@ -408,7 +457,7 @@ export class ClaimsService {
 
     if (existing.status !== ClaimStatus.DRAFT) {
       throw new ConflictException(
-        `Claim ${existing.claimNumber} is in status ${existing.status} and cannot be permanently deleted. Historical and active claims must be archived via POST /api/v1/claims/${claimId}/archive.`,
+        getErrorMessage(ErrorCode.CLAIM_DELETE_REQUIRES_DRAFT, `${existing.claimNumber} (${existing.status})`),
       );
     }
 
@@ -663,7 +712,20 @@ export class ClaimsService {
     if (!claim) throw new NotFoundException(`Claim ${claimId} not found.`);
 
     const evidenceId = crypto.randomUUID();
-    const stored = this.parseAndStoreImageBuffer(claimId, evidenceId, dto.imageBase64);
+    const stored = this.storageService
+      ? await this.storageService.storeImmutableBase64({
+          namespace: 'claims',
+          ownerId: claimId,
+          objectId: evidenceId,
+          base64Input: dto.imageBase64,
+        })
+      : {
+          ...this.parseAndStoreImageBuffer(claimId, evidenceId, dto.imageBase64),
+          storageProvider: 'LOCAL' as const,
+          storageBucket: null,
+          scanStatus: 'CLEAN' as const,
+          isImmutableOriginal: true,
+        };
     const serverNow = new Date();
 
     const record = await this.prisma.claimEvidence.create({
@@ -675,6 +737,11 @@ export class ClaimsService {
         mimeType: stored.mimeType,
         fileSizeBytes: stored.fileSizeBytes,
         storageKey: stored.storageKey,
+        storageProvider: stored.storageProvider,
+        storageBucket: stored.storageBucket,
+        isImmutableOriginal: stored.isImmutableOriginal,
+        scanStatus: stored.scanStatus,
+        scannedAt: serverNow,
         checksumSha256: stored.checksumSha256,
         captureStep: dto.captureStep,
         captureSource: 'LIVE_CAMERA',
@@ -714,7 +781,20 @@ export class ClaimsService {
     if (!claim) throw new NotFoundException(`Claim ${claimId} not found.`);
 
     const evidenceId = crypto.randomUUID();
-    const stored = this.parseAndStoreImageBuffer(claimId, evidenceId, dto.imageBase64);
+    const stored = this.storageService
+      ? await this.storageService.storeImmutableBase64({
+          namespace: 'claims',
+          ownerId: claimId,
+          objectId: evidenceId,
+          base64Input: dto.imageBase64,
+        })
+      : {
+          ...this.parseAndStoreImageBuffer(claimId, evidenceId, dto.imageBase64),
+          storageProvider: 'LOCAL' as const,
+          storageBucket: null,
+          scanStatus: 'CLEAN' as const,
+          isImmutableOriginal: true,
+        };
     const serverNow = new Date();
 
     const record = await this.prisma.claimEvidence.create({
@@ -726,6 +806,11 @@ export class ClaimsService {
         mimeType: stored.mimeType,
         fileSizeBytes: stored.fileSizeBytes,
         storageKey: stored.storageKey,
+        storageProvider: stored.storageProvider,
+        storageBucket: stored.storageBucket,
+        isImmutableOriginal: stored.isImmutableOriginal,
+        scanStatus: stored.scanStatus,
+        scannedAt: serverNow,
         checksumSha256: stored.checksumSha256,
         captureStep: dto.captureStep,
         captureSource: 'STAFF_EXCEPTION',
@@ -759,13 +844,22 @@ export class ClaimsService {
       throw new NotFoundException(`Evidence file ${evidenceId} not found for claim ${claimId}.`);
     }
 
-    const fullPath = path.resolve(this.evidenceRootDir, evidence.storageKey);
-    if (!fullPath.startsWith(this.evidenceRootDir) || !fs.existsSync(fullPath)) {
-      throw new NotFoundException('Stored evidence binary not found on server.');
-    }
+    const buffer = this.storageService
+      ? await this.storageService.readStoredObject({
+          storageProvider: (evidence as any).storageProvider,
+          storageBucket: (evidence as any).storageBucket,
+          storageKey: evidence.storageKey,
+        })
+      : (() => {
+          const fullPath = path.resolve(this.evidenceRootDir, evidence.storageKey);
+          if (!fullPath.startsWith(this.evidenceRootDir) || !fs.existsSync(fullPath)) {
+            throw new NotFoundException('Stored evidence binary not found on server.');
+          }
+          return fs.readFileSync(fullPath);
+        })();
 
     return {
-      buffer: fs.readFileSync(fullPath),
+      buffer,
       mimeType: evidence.mimeType || 'image/jpeg',
       fileName: evidence.fileName || `${evidenceId}.jpg`,
     };

@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --port 2211",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --port 2211",
     "lint": "next lint"
   },
   "dependencies": {
@@ -14,10 +14,10 @@
     "@radix-ui/react-dropdown-menu": "^2.1.4",
     "@radix-ui/react-slot": "^1.1.1",
     "@radix-ui/react-tooltip": "^1.1.6",
-    "@tanstack/match-sorter-utils": "^8.8.4",
-    "@tanstack/react-table": "^8.11.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "devextreme": "26.1.7",
+    "devextreme-react": "26.1.7",
     "lucide-react": "^0.474.0",
     "next": "15.1.6",
     "next-themes": "^0.4.4",

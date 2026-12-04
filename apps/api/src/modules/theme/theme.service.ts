@@ -16,6 +16,7 @@ export class ThemeService {
       return {
         userId,
         themeConfig: {
+          themeId: 'default',
           primaryColor: '#3b82f6',
           secondaryColor: '#10b981',
           accentColor: '#f59e0b',

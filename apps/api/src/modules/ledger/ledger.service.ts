@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, LedgerEntryType, JournalStatus } from '@omniclaim/database';
+import { ErrorCode, ErrorMessage, getErrorMessage } from '@omniclaim/shared-types';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -235,7 +236,7 @@ export class LedgerService {
         throw new NotFoundException(`Journal entry ${journalEntryId} not found.`);
       }
       if (original.status === JournalStatus.VOIDED) {
-        throw new ConflictException(`Journal entry ${original.entryNumber} has already been voided/reversed.`);
+        throw new ConflictException(getErrorMessage(ErrorCode.JOURNAL_ALREADY_VOIDED, original.entryNumber));
       }
       if (original.status !== JournalStatus.POSTED) {
         throw new ConflictException(
@@ -341,7 +342,10 @@ export class LedgerService {
 
     if (!debitTotal.equals(creditTotal)) {
       throw new BadRequestException(
-        `Unbalanced journal entry rejected: total Debits (${debitTotal.toFixed(2)}) must equal total Credits (${creditTotal.toFixed(2)}).`,
+        getErrorMessage(
+          ErrorCode.UNBALANCED_JOURNAL_ENTRY,
+          `Debits=${debitTotal.toFixed(2)}, Credits=${creditTotal.toFixed(2)}`,
+        ),
       );
     }
 

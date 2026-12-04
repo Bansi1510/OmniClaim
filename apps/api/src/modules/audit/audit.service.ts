@@ -8,6 +8,7 @@ import {
   DEFAULT_AUDIT_RETENTION_YEARS,
   MIN_AUDIT_ARCHIVE_DAYS,
 } from './audit-hash.util';
+import { ErrorMessage, ErrorCode, getErrorMessage } from '@omniclaim/shared-types';
 
 export interface AuditFieldDiff {
   field: string;
@@ -611,7 +612,7 @@ export class AuditService {
           await tx.systemActivityAuditLog.create({
             data: buildCreateData(nextSeq, prevHash),
           });
-        });
+        }, { maxWait: 10000, timeout: 20000 });
       } else {
         await this.prisma.systemActivityAuditLog.create({
           data: buildCreateData(1, 'GENESIS'),
@@ -935,7 +936,7 @@ export class AuditService {
   async archiveExpiredLogs(olderThanDays?: number) {
     if (olderThanDays !== undefined && olderThanDays < MIN_AUDIT_ARCHIVE_DAYS) {
       throw new BadRequestException(
-        `Controlled audit archival requires a minimum retention window of ${MIN_AUDIT_ARCHIVE_DAYS} days.`,
+        getErrorMessage(ErrorCode.INVALID_RETENTION_WINDOW, `min=${MIN_AUDIT_ARCHIVE_DAYS}d`),
       );
     }
 

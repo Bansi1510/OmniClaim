@@ -310,7 +310,7 @@ export default function ClaimsQueuePage() {
         hasPermission('claims:read') ? (
           <Link
             href={`/claims/${c.id}`}
-            className="inline-flex items-center gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20"
           >
             <Eye className="h-3 w-3" /> Workspace →
           </Link>

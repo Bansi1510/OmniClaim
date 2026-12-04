@@ -7,29 +7,58 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import { apiRequest, setAccessToken } from '@/lib/api-client';
-import { Crown, KeyRound, LogOut, ShieldOff, ShieldCheck, ArrowLeftRight, Sun, Moon, Lock, Bell, CheckCheck, AlertTriangle, RefreshCw } from 'lucide-react';
+import { InfoMessage, SuccessMessage } from '@omniclaim/shared-types';
+import { Crown, KeyRound, LogOut, ShieldOff, ShieldCheck, ArrowLeftRight, Sun, Moon, Palette, Check, Lock, Bell, CheckCheck, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PageLoader } from '@/components/common/global-loader';
+import { useToast } from '@/components/common/toast-provider';
+import {
+  THEME_REGISTRY,
+  DEFAULT_THEME_ID,
+  resolveThemeId,
+  applyThemeToDocument,
+  type ThemeId,
+} from '@/lib/theme-registry';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const { showSuccess, showError } = useToast();
+  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME_ID);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const [previewTheme, setPreviewTheme] = useState<ThemeId>(DEFAULT_THEME_ID);
+  const [savingTheme, setSavingTheme] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const saved = localStorage.getItem('omniclaim_theme');
-    const initial = saved === 'dark' ? 'dark' : 'light';
+    const initial: ThemeId = resolveThemeId(saved);
     setTheme(initial);
-    document.documentElement.classList.toggle('dark', initial === 'dark');
+    setPreviewTheme(initial);
+    applyThemeToDocument(initial);
   }, []);
 
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
+  const persistThemePreference = async (nextId: ThemeId) => {
+    setTheme(nextId);
+    setPreviewTheme(nextId);
+    applyThemeToDocument(nextId);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('omniclaim_theme', next);
-      document.documentElement.classList.toggle('dark', next === 'dark');
+      localStorage.setItem('omniclaim_theme', nextId);
     }
+    const def = THEME_REGISTRY.find((t) => t.id === nextId);
+    const res = await apiRequest('PUT', '/api/v1/theme/preference', {
+      themeConfig: {
+        themeId: nextId,
+        darkMode: Boolean(def?.isDark),
+        primaryColor: def?.swatches.primary || '#3b82f6',
+      },
+    });
+    return res.ok;
+  };
+
+  const toggleTheme = () => {
+    const idx = THEME_REGISTRY.findIndex((t) => t.id === theme);
+    const next = THEME_REGISTRY[(idx + 1) % THEME_REGISTRY.length].id;
+    persistThemePreference(next);
   };
   const {
     username,
@@ -70,6 +99,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (pathname === '/login' || !authInitialized || !isAuthenticated) return;
     loadNotifications();
+    apiRequest<{ themeConfig?: { themeId?: string; darkMode?: boolean } }>('GET', '/api/v1/theme/preference').then(
+      (res) => {
+        const remoteId = res.data?.themeConfig?.themeId;
+        const resolved: ThemeId = resolveThemeId(remoteId);
+        setTheme(resolved);
+        setPreviewTheme(resolved);
+        applyThemeToDocument(resolved);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('omniclaim_theme', resolved);
+        }
+      },
+    );
     const timer = setInterval(loadNotifications, 30000);
     return () => clearInterval(timer);
   }, [pathname, authInitialized, isAuthenticated, loadNotifications]);
@@ -133,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setCurPwd('');
     setNewPwd('');
     setConfirmPwd('');
-    setPwdSuccess('Password updated successfully.');
+    setPwdSuccess(SuccessMessage.PASSWORD_CHANGED);
     setTimeout(() => {
       setPwdModalOpen(false);
       setPwdSuccess(null);
@@ -156,7 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <PageLoader
-          message={!authInitialized ? 'Verifying session...' : 'Redirecting to sign in...'}
+          message={!authInitialized ? InfoMessage.VERIFYING_SESSION : 'Redirecting to sign in...'}
         />
       </div>
     );
@@ -254,22 +295,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {(isSystemAdmin || bypassAllPermissions) && (
               <Link
                 href="/super-admin"
-                className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-500/20 transition"
               >
                 <Crown className="h-3.5 w-3.5" />
                 <span>Admin</span>
               </Link>
             )}
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-lg border border-border bg-card hover:bg-muted p-1.5 text-muted-foreground hover:text-foreground transition"
-              title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-              aria-label="Toggle Light/Dark Theme"
-            >
-              {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-            </button>
 
             {/* Notification Center Bell */}
             <div className="relative">
@@ -333,23 +364,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="hidden xl:flex items-center gap-2 rounded-full border border-border bg-muted/40 px-3 py-1 text-xs">
               <span className={`h-2 w-2 rounded-full animate-pulse ${isBackendConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               <span className="font-mono font-semibold text-foreground">
-                @{username} · {activeRole}
+                @{username}
               </span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPwdError(null);
-                setPwdSuccess(null);
-                setPwdModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card hover:bg-muted px-2.5 py-1.5 text-xs font-semibold text-foreground transition"
-              title="Change your account password"
-            >
-              <Lock className="h-3.5 w-3.5 text-primary" />
-              <span className="hidden sm:inline">Change Password</span>
-            </button>
 
             <button
               onClick={() => {
@@ -366,7 +383,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Application Frame with Dynamic Navigation Sidebar */}
-      <div className="flex w-full bg-slate-50/70 dark:bg-background min-h-[calc(100vh-3.5rem)]">
+      <div className="flex w-full bg-background min-h-[calc(100vh-3.5rem)]">
         <Suspense fallback={<aside className="w-64 border-r border-border bg-card shrink-0" />}>
           <Sidebar />
         </Suspense>
@@ -492,6 +509,106 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* Multi-Theme Settings & Live Preview Modal */}
+      {themeModalOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="theme-modal-title"
+        >
+          <div className="w-full max-w-4xl rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5 text-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                  <Palette className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 id="theme-modal-title" className="text-base font-bold text-foreground">
+                    Appearance &amp; Theme Settings
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    Choose an enterprise color palette used across the portal.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {THEME_REGISTRY.map((t) => {
+                const selected = previewTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setPreviewTheme(t.id);
+                      applyThemeToDocument(t.id);
+                    }}
+                    className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition ${
+                      selected
+                        ? 'border-primary ring-2 ring-primary/30 bg-card shadow-sm'
+                        : 'border-border bg-card hover:border-primary/40 hover:bg-muted/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-foreground">{t.name}</span>
+                      {selected && (
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5 rounded-lg border border-border bg-muted/20 p-1.5">
+                      {t.palette.map((colorHex, idx) => (
+                        <span
+                          key={`${t.id}-swatch-${idx}`}
+                          className="h-7 w-full rounded-md border border-black/5"
+                          style={{ backgroundColor: colorHex }}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-snug">{t.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                disabled={savingTheme}
+                onClick={() => {
+                  applyThemeToDocument(theme);
+                  setPreviewTheme(theme);
+                  setThemeModalOpen(false);
+                }}
+                className="rounded-lg border border-border px-3.5 py-2 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingTheme}
+                onClick={async () => {
+                  setSavingTheme(true);
+                  const ok = await persistThemePreference(previewTheme);
+                  setSavingTheme(false);
+                  if (ok) {
+                    showSuccess(SuccessMessage.THEME_SAVED);
+                    setThemeModalOpen(false);
+                  } else {
+                    showError('Failed to save theme preference to server.');
+                  }
+                }}
+                className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {savingTheme ? 'Saving...' : 'Apply & Save Theme'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>

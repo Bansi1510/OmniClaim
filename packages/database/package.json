@@ -21,6 +21,7 @@
     "seeder:menus": "node seeders/01-menus.seeder.js",
     "seeder:permissions": "node seeders/02-permissions.seeder.js",
     "seeder:run": "node seeders/run-seeders.js",
+    "seeder:incremental": "node seeders/run-incremental.js",
     "seeder:reset-run": "node seeders/run-seeders.js --reset-raw",
     "db:setup": "prisma generate && prisma migrate deploy && tsx --env-file=.env prisma/seed.ts",
     "db:studio": "prisma studio",

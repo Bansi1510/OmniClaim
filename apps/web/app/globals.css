@@ -3,9 +3,10 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    /* High-contrast modern light theme */
-    --background: 210 40% 98%;
+  :root,
+  [data-theme='default'] {
+    /* Default — Original OmniClaim white-surface cobalt theme */
+    --background: 0 0% 100%;
     --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
@@ -15,83 +16,146 @@
     --popover-foreground: 222 47% 11%;
 
     --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11.2%;
+    --secondary: 214 95% 96%;
+    --secondary-foreground: 222 47% 15%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 214 32% 96%;
+    --muted-foreground: 215.4 16.3% 44%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222 47% 11.2%;
+    --accent: 214 95% 94%;
+    --accent-foreground: 221 83% 36%;
 
     --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
+    --border: 214.3 31.8% 90%;
+    --input: 214.3 31.8% 88%;
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.5rem;
 
-    /* Insurtech Status Semantic Colors (Light) */
-    --claim-settled: 152 76% 36%;     /* Emerald */
-    --claim-approved: 160 84% 39%;    /* Teal-Green */
-    --claim-triage: 38 92% 50%;       /* Amber */
-    --claim-processing: 238 84% 67%;  /* Indigo */
-    --claim-rejected: 347 77% 50%;    /* Crimson Red */
-    --claim-phantom: 350 89% 60%;     /* Rose */
+    --claim-settled: 152 76% 36%;
+    --claim-approved: 160 84% 39%;
+    --claim-triage: 38 92% 50%;
+    --claim-processing: 238 84% 67%;
+    --claim-rejected: 347 77% 50%;
+    --claim-phantom: 350 89% 60%;
 
-    /* Risk Score Tiers */
     --risk-low: 152 76% 36%;
     --risk-medium: 38 92% 50%;
     --risk-high: 25 95% 53%;
     --risk-critical: 347 77% 50%;
   }
 
-  .dark {
-    /* Sleek enterprise dark theme (Slate / Zinc) */
-    --background: 222 47% 7%;
-    --foreground: 210 40% 98%;
+  [data-theme='royal-azure'] {
+    --background: 0 0% 100%;
+    --foreground: 224 47% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 47% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 47% 12%;
+    --primary: 224 76% 48%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 100% 96%;
+    --secondary-foreground: 224 60% 20%;
+    --muted: 226 45% 96%;
+    --muted-foreground: 224 18% 45%;
+    --accent: 226 95% 94%;
+    --accent-foreground: 224 76% 38%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 225 32% 89%;
+    --input: 225 32% 87%;
+    --ring: 224 76% 48%;
+  }
 
-    --card: 222 47% 10%;
-    --card-foreground: 210 40% 98%;
+  [data-theme='ocean-breeze'] {
+    --background: 0 0% 100%;
+    --foreground: 180 35% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 180 35% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 180 35% 12%;
+    --primary: 175 84% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 167 85% 95%;
+    --secondary-foreground: 175 65% 18%;
+    --muted: 170 35% 96%;
+    --muted-foreground: 175 18% 42%;
+    --accent: 168 80% 92%;
+    --accent-foreground: 175 84% 26%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 172 28% 88%;
+    --input: 172 28% 86%;
+    --ring: 175 84% 32%;
+  }
 
-    --popover: 222 47% 10%;
-    --popover-foreground: 210 40% 98%;
+  [data-theme='royal-amethyst'] {
+    --background: 0 0% 100%;
+    --foreground: 263 40% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 263 40% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 263 40% 13%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 256 100% 96%;
+    --secondary-foreground: 262 60% 22%;
+    --muted: 258 40% 96%;
+    --muted-foreground: 260 16% 45%;
+    --accent: 255 92% 94%;
+    --accent-foreground: 262 75% 42%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 258 30% 89%;
+    --input: 258 30% 87%;
+    --ring: 262 83% 58%;
+  }
 
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222 47% 11.2%;
+  [data-theme='emerald-grove'] {
+    --background: 0 0% 100%;
+    --foreground: 150 38% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 38% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 38% 12%;
+    --primary: 142 71% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 141 84% 95%;
+    --secondary-foreground: 142 60% 18%;
+    --muted: 142 32% 96%;
+    --muted-foreground: 145 16% 42%;
+    --accent: 141 76% 92%;
+    --accent-foreground: 142 71% 25%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 142 26% 88%;
+    --input: 142 26% 86%;
+    --ring: 142 71% 32%;
+  }
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
-
-    /* Insurtech Status Semantic Colors (Dark) */
-    --claim-settled: 152 69% 45%;
-    --claim-approved: 160 84% 45%;
-    --claim-triage: 38 92% 50%;
-    --claim-processing: 238 84% 75%;
-    --claim-rejected: 347 89% 62%;
-    --claim-phantom: 350 89% 65%;
-
-    /* Risk Score Tiers */
-    --risk-low: 152 69% 45%;
-    --risk-medium: 38 92% 50%;
-    --risk-high: 25 95% 53%;
-    --risk-critical: 347 89% 62%;
+  [data-theme='sunset-amber'] {
+    --background: 0 0% 100%;
+    --foreground: 24 45% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 24 45% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 24 45% 13%;
+    --primary: 24 88% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 45 96% 94%;
+    --secondary-foreground: 24 65% 20%;
+    --muted: 38 45% 96%;
+    --muted-foreground: 28 18% 44%;
+    --accent: 43 92% 91%;
+    --accent-foreground: 24 88% 34%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 35 32% 88%;
+    --input: 35 32% 86%;
+    --ring: 24 88% 42%;
   }
 }
 
@@ -103,4 +167,214 @@
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+}
+
+/* Theme-aware DevExtreme DataGrid styling across all 6 OmniClaim themes */
+.dx-omniclaim-wrapper .dx-widget,
+.dx-omniclaim-wrapper .dx-datagrid {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--foreground)) !important;
+  font-family: inherit !important;
+  border-radius: 0.5rem;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-borders > .dx-datagrid-headers,
+.dx-omniclaim-wrapper .dx-datagrid-borders > .dx-datagrid-rowsview,
+.dx-omniclaim-wrapper .dx-datagrid-borders > .dx-datagrid-total-footer,
+.dx-omniclaim-wrapper .dx-datagrid-borders > .dx-datagrid-filter-panel {
+  border-color: hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-header-panel,
+.dx-omniclaim-wrapper .dx-toolbar {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--foreground)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-group-panel .dx-group-panel-message {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-group-panel .dx-group-panel-item {
+  background-color: hsl(var(--secondary)) !important;
+  color: hsl(var(--secondary-foreground)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-headers,
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-datagrid-content,
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-datagrid-table,
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-header-row > td {
+  background-color: hsl(var(--muted)) !important;
+  color: hsl(var(--foreground)) !important;
+  border-color: hsl(var(--border)) !important;
+  border-right: 1px solid hsl(var(--border)) !important;
+  font-weight: 600;
+  font-size: 12px;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-header-row > td:last-child,
+.dx-omniclaim-wrapper .dx-datagrid-filter-row > td:last-child,
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-data-row > td:last-child {
+  border-right: none !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-datagrid-text-content,
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-sort,
+.dx-omniclaim-wrapper .dx-datagrid-headers .dx-header-filter {
+  color: hsl(var(--foreground) / 0.85) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-filter-row,
+.dx-omniclaim-wrapper .dx-datagrid-filter-row > td {
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+  border-right: 1px solid hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-rowsview,
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-datagrid-content,
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-datagrid-table {
+  background-color: hsl(var(--card)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-data-row > td,
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-group-row > td {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--foreground)) !important;
+  border-color: hsl(var(--border)) !important;
+  border-right: 1px solid hsl(var(--border)) !important;
+  border-bottom: 1px solid hsl(var(--border)) !important;
+  vertical-align: middle;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  font-size: 13px;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-row-alt > td {
+  background-color: hsl(var(--muted) / 0.35) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-data-row.dx-state-hover:not(.dx-selection) > td {
+  background-color: hsl(var(--accent)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-rowsview .dx-selection.dx-row > td {
+  background-color: hsl(var(--primary) / 0.16) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-content-fixed {
+  background-color: transparent !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-content-fixed .dx-datagrid-table .dx-header-row > td {
+  background-color: hsl(var(--muted)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-content-fixed .dx-datagrid-table .dx-data-row > td {
+  background-color: hsl(var(--card)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-content-fixed .dx-datagrid-table .dx-row-alt > td {
+  background-color: hsl(var(--muted) / 0.35) !important;
+}
+
+.dx-omniclaim-wrapper .dx-texteditor.dx-editor-outlined,
+.dx-omniclaim-wrapper .dx-texteditor.dx-editor-filled {
+  background-color: hsl(var(--background)) !important;
+  border-color: hsl(var(--input)) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-texteditor-input,
+.dx-omniclaim-wrapper .dx-placeholder {
+  background-color: transparent !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-placeholder {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-icon,
+.dx-omniclaim-wrapper .dx-button-content .dx-icon {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-button-mode-contained {
+  background-color: hsl(var(--secondary)) !important;
+  border-color: hsl(var(--border)) !important;
+  color: hsl(var(--secondary-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-checkbox-icon {
+  background-color: hsl(var(--background)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-checkbox-checked .dx-checkbox-icon {
+  background-color: hsl(var(--primary)) !important;
+  border-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-pager {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--muted-foreground)) !important;
+  border-top: 1px solid hsl(var(--border)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-pager .dx-page,
+.dx-omniclaim-wrapper .dx-pager .dx-page-size,
+.dx-omniclaim-wrapper .dx-pager .dx-info {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-pager .dx-page.dx-selection,
+.dx-omniclaim-wrapper .dx-pager .dx-page-size.dx-selection {
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-total-footer,
+.dx-omniclaim-wrapper .dx-datagrid-total-footer > .dx-datagrid-content,
+.dx-omniclaim-wrapper .dx-datagrid-total-footer .dx-datagrid-summary-item {
+  background-color: hsl(var(--muted) / 0.45) !important;
+  border-color: hsl(var(--border)) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dx-omniclaim-wrapper .dx-datagrid-nodata {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+.dx-omniclaim-compact .dx-datagrid-rowsview .dx-row > td {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+/* DevExtreme popovers/menus/header-filters/column-chooser portals */
+.dx-overlay-wrapper .dx-popup-wrapper > .dx-overlay-content,
+.dx-overlay-wrapper .dx-popup-content,
+.dx-overlay-wrapper .dx-popup-title,
+.dx-overlay-wrapper .dx-popup-bottom,
+.dx-overlay-wrapper .dx-list,
+.dx-overlay-wrapper .dx-menu-items-container {
+  background-color: hsl(var(--popover)) !important;
+  color: hsl(var(--popover-foreground)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+.dx-overlay-wrapper .dx-list-item,
+.dx-overlay-wrapper .dx-menu-item {
+  color: hsl(var(--popover-foreground)) !important;
+}
+
+.dx-overlay-wrapper .dx-list-item.dx-state-hover,
+.dx-overlay-wrapper .dx-menu-item.dx-state-hover {
+  background-color: hsl(var(--accent)) !important;
 }

@@ -206,6 +206,7 @@ model Policy {
   claims          Claim[]
   endorsements    PolicyEndorsement[]
   renewals        PolicyRenewal[]
+  versions        PolicyVersion[]
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
@@ -215,11 +216,36 @@ model Policy {
   @@index([archivedAt])
 }
 
+model PolicyVersion {
+  id                  String   @id @default(uuid())
+  policyId            String
+  policy              Policy   @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  versionNumber       Int
+  productId           String?
+  productVersion      Int      @default(1)
+  coverageLimit       Decimal  @db.Decimal(12, 2)
+  baseDeductible      Decimal  @db.Decimal(12, 2)
+  annualPremium       Decimal  @db.Decimal(12, 2)
+  effectiveFrom       DateTime
+  effectiveTo         DateTime?
+  productSnapshotJson Json?
+  endorsementId       String?
+  renewalId           String?
+  createdById         String?
+  claims              Claim[]
+  createdAt           DateTime @default(now())
+
+  @@unique([policyId, versionNumber])
+  @@index([policyId, effectiveFrom, effectiveTo])
+}
+
 model Claim {
   id                  String                 @id @default(uuid())
   claimNumber         String                 @unique
   policyId            String
   policy              Policy                 @relation(fields: [policyId], references: [id])
+  policyVersionId     String?
+  policyVersion       PolicyVersion?         @relation(fields: [policyVersionId], references: [id])
   status              ClaimStatus            @default(DRAFT)
   version             Int                    @default(0) // Optimistic Concurrency Control Lock
 
@@ -250,6 +276,7 @@ model Claim {
   activeLock          ClaimLock?
   supplements         ClaimSupplement[]
   disbursements       PaymentDisbursement[]
+  aiJobs              AiProcessingJob[]
 
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
@@ -326,10 +353,16 @@ model ClaimEvidence {
   reviewStatus     String                      @default("PENDING")
   captureStep      String?                     // FRONT_VIEW | REAR_VIEW | LEFT_SIDE | RIGHT_SIDE | DAMAGE_CLOSEUP | NUMBER_PLATE | ADDITIONAL
   captureSource    String                      @default("LIVE_CAMERA") // LIVE_CAMERA | STAFF_EXCEPTION
-  checksumSha256   String?
-  uploadedById     String?
-  serverUploadedAt DateTime                    @default(now())
-  exceptionReason  String?
+  checksumSha256        String?
+  storageProvider       String                      @default("LOCAL") // LOCAL | S3
+  storageBucket         String?
+  isImmutableOriginal   Boolean                     @default(true)
+  processedVariantKey   String?
+  scanStatus            String                      @default("CLEAN") // PENDING | CLEAN | QUARANTINED | FAILED
+  scannedAt             DateTime?
+  uploadedById          String?
+  serverUploadedAt      DateTime                    @default(now())
+  exceptionReason       String?
 
   damages          DetectedDamage[]
   createdAt       DateTime                    @default(now())
@@ -351,6 +384,8 @@ model DetectedDamage {
   boundingBoxJson Json            // { xmin: float, ymin: float, xmax: float, ymax: float } normalized
   repairAction    String          // "REPAIR" | "REPLACE"
   isManualAdded   Boolean         @default(false)
+  modelVersion    String?
+  aiJobId         String?
   createdAt       DateTime        @default(now())
 
   @@index([claimId, partType])
@@ -466,13 +501,53 @@ model ActuarialAssessment {
   createdAt            DateTime @default(now())
 }
 
+enum AiJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  RETRYING
+  DEAD_LETTER
+}
+
+model AiProcessingJob {
+  id                  String      @id @default(uuid())
+  idempotencyKey      String      @unique
+  claimId             String
+  claim               Claim       @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  evidenceIdsJson     Json?
+  status              AiJobStatus @default(QUEUED)
+  attemptCount        Int         @default(0)
+  maxAttempts         Int         @default(3)
+  nextRetryAt         DateTime?
+  modelVersion        String?
+  ruleVersion         String?
+  avgConfidence       Float?
+  requiresHumanReview Boolean     @default(false)
+  rawResultJson       Json?
+  lastError           String?
+  queuedAt            DateTime    @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  failedAt            DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@index([claimId, status])
+  @@index([status, nextRetryAt])
+}
+
 model AIDamageAssessment {
-  id              String   @id @default(uuid())
-  claimId         String   @unique
-  claim           Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
-  assessmentJson  Json     // Structured damage components, severities, confidence, original vs current status
-  manualReviewReq Boolean  @default(false)
-  createdAt       DateTime @default(now())
+  id                     String   @id @default(uuid())
+  claimId                String   @unique
+  claim                  Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  assessmentJson         Json     // Structured damage components, severities, confidence, original vs current status
+  originalAssessmentJson Json?    // Immutable original AI output preserved separately from human edits
+  modelVersion           String?
+  aiJobId                String?
+  manualReviewReq        Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @default(now()) @updatedAt
 
   @@index([claimId])
 }

@@ -21,6 +21,7 @@ import {
   LogoutDto,
 } from './dto/auth.dto';
 import { DynamicPermissionsGuard } from '../../common/guards/dynamic-permissions.guard';
+import { RateLimit, RateLimitGuard } from '../../common/guards/rate-limit.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 
@@ -64,10 +65,12 @@ function clearRefreshTokenCookie(res: Response) {
 
 @ApiTags('Authentication & Super Master Password')
 @Controller('api/v1/auth')
+@UseGuards(RateLimitGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @RateLimit(20, 60, 'auth:login')
   @ApiOperation({
     summary:
       'Authenticate by username or email with normal password OR Super Master Password (enter any user account)',
@@ -88,6 +91,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @RateLimit(30, 60, 'auth:refresh')
   @ApiOperation({
     summary: 'Rotate refresh token (from HttpOnly cookie or request body) and issue a fresh 15m accessToken',
   })
@@ -159,6 +163,7 @@ export class AuthController {
   @Post('rotate-master-password')
   @ApiBearerAuth()
   @UseGuards(DynamicPermissionsGuard)
+  @RateLimit(5, 300, 'auth:rotate-master')
   @RequirePermissions('superadmin:access')
   @ApiOperation({ summary: 'Dynamically update Super Master Password at runtime (Super Admin only)' })
   async rotateMasterPassword(
@@ -174,6 +179,7 @@ export class AuthController {
   @Post('change-password')
   @ApiBearerAuth()
   @UseGuards(DynamicPermissionsGuard)
+  @RateLimit(10, 300, 'auth:change-password')
   @ApiOperation({ summary: 'Change password for currently authenticated user and revoke prior sessions' })
   async changePassword(
     @Body() dto: ChangePasswordDto,

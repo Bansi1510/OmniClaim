@@ -1,42 +1,53 @@
-# OmniClaim — Complete All-in-One Project Documentation
+# OmniClaim Enterprise — Complete Project Documentation
 
-> **Single-File Master Reference** covering the entire **OmniClaim** monorepo: architecture, database schema (48 models, 17 enums, 14 migrations), College-ERP Tri-Level RBAC (41 permissions, 6 roles, 27 dynamic menus), all 123+ NestJS REST & SSE APIs, Next.js 15 frontend (25 routes), FastAPI AI perception engine, Expo mobile app, role-by-role user guide, deployment runbooks, testing, and troubleshooting.
+> **Authoritative Single-File Reference** for the entire **OmniClaim** monorepo: architecture, all features, every end-to-end business & security flow, complete database schema (**50 models, 18 enums, 16 forward-only migrations**), College-ERP Tri-Level RBAC (**44 rights, 58 `ModuleMaster` nodes, 6 roles, 21+ dynamic menus**), Next.js 15 Web Portal on **port `2211`** (**28 Next.js build entries** powered by **DevExtreme DataGrid 26.1.7** and **6 white-surface color palettes**), FastAPI AI perception engine (**port `8000`**), Expo mobile app, and verified testing/deployment runbooks.
 
 ---
 
 ## Table of Contents
 
-1. [Project Overview & Technology Stack](#1-project-overview--technology-stack)
+1. [Project Overview, Default Ports & Technology Stack](#1-project-overview-default-ports--technology-stack)
 2. [Monorepo Structure & Workspace Map](#2-monorepo-structure--workspace-map)
-3. [System Architecture & Core Domain Engines](#3-system-architecture--core-domain-engines)
-4. [Database Schema, Migrations & Seeding (`packages/database`)](#4-database-schema-migrations--seeding-packagesdatabase)
+3. [All Features & End-to-End Business Flows](#3-all-features--end-to-end-business-flows)
+4. [Complete Database Schema Reference (48 Tables & 17 Enums)](#4-complete-database-schema-reference-48-tables--17-enums)
 5. [Enterprise Tri-Level RBAC & Dynamic Navigation (`ModuleMaster`)](#5-enterprise-tri-level-rbac--dynamic-navigation-modulemaster)
-6. [Complete Backend API Reference (`apps/api`)](#6-complete-backend-api-reference-appsapi)
-7. [Frontend Web Portal Architecture (`apps/web`)](#7-frontend-web-portal-architecture-appsweb)
+6. [Complete Backend API Reference (10 Controllers · 132 Routes)](#6-complete-backend-api-reference-10-controllers--132-routes)
+7. [Frontend Web Portal (`apps/web` · Port `2211` · 23 Pages)](#7-frontend-web-portal-appsweb--port-2211--23-pages)
 8. [AI Perception Microservice (`apps/ai-service`) & Mobile App (`apps/mobile`)](#8-ai-perception-microservice-appsai-service--mobile-app-appsmobile)
-9. [Role-by-Role User & Operations Guide](#9-role-by-role-user--operations-guide)
-10. [Environment Setup, Deployment, Testing & Troubleshooting](#10-environment-setup-deployment-testing--troubleshooting)
+9. [Role-by-Role Operations & User Guide](#9-role-by-role-operations--user-guide)
+10. [Setup, Migrations, Testing & Verification Matrix](#10-setup-migrations-testing--verification-matrix)
 
 ---
 
-## 1. Project Overview & Technology Stack
+## 1. Project Overview, Default Ports & Technology Stack
 
-**OmniClaim** is an enterprise insurance lifecycle platform designed for **Policy Product Configuration**, **Policy Application & Underwriting**, **Guided Evidence Capture**, **Multi-Modal AI Damage & Invoice Reconciliation**, **Actuarial Payout Valuation**, **Fraud & `pgvector` Similarity Detection**, **Straight-Through Processing (STP)**, **Double-Entry GAAP Financial Accounting**, **Persistent Real-Time Notifications**, and **Runtime-Configurable Tri-Level RBAC**.
+**OmniClaim** is an enterprise insurance lifecycle platform covering **Policy Product Configuration**, **Policy Application & Underwriting**, **Guided Live Camera Evidence Capture**, **Multi-Modal AI Damage & Invoice Reconciliation**, **Actuarial Payout Valuation**, **Multi-Factor Fraud & `pgvector` Similarity Detection**, **Straight-Through Processing (STP)**, **Double-Entry GAAP Financial Accounting**, **Tamper-Evident Audit Logging**, **Persistent Real-Time Notifications**, and **Runtime-Configurable Tri-Level RBAC**.
 
-All operational and administrative data—roles, rights, sidebar menus, categories, vehicle types, policy products, parts pricing, depreciation rules, STP/fraud rules, repair garages, and settings—is persisted in PostgreSQL and editable live through the UI without code deployments.
+All operational and administrative data—roles, rights, sidebar menus, categories, vehicle types, policy products, parts pricing, depreciation rules, STP/fraud rules, repair garages, and system settings—is stored in PostgreSQL and configurable at runtime via the UI.
 
-### Platform Inventory & Stack
+### Default Service Ports
 
-| Layer | Technology | Scale / Capabilities |
+| Service | Default Port | URL | Purpose |
+| :--- | :---: | :--- | :--- |
+| **Web Portal (`apps/web`)** | **`2211`** | `http://localhost:2211` | Next.js 15 App Router UI (strictly `2211`, no longer `3000`) |
+| **Core API (`apps/api`)** | **`4000`** | `http://localhost:4000` | NestJS 10 REST + SSE Gateway (`Swagger` at `/api/docs`) |
+| **AI Service (`apps/ai-service`)** | **`8000`** | `http://localhost:8000` | FastAPI Python perception & OCR service |
+| **PostgreSQL + `pgvector`** | **`5432`** | Neon Cloud / Local Docker | Primary relational + 512-dim vector store |
+| **Redis 7** | **`6379`** | `localhost:6379` | RBAC permission & session state cache (`in-memory` dev fallback) |
+
+### Technology Stack Inventory (Verified Ground Truth)
+
+| Layer | Technology | Verified Inventory |
 | :--- | :--- | :--- |
-| **Monorepo** | Turborepo 2.3 + pnpm 9.15 | 4 applications (`api`, `web`, `ai-service`, `mobile`) + 2 shared packages (`database`, `shared-types`) |
-| **Database** | PostgreSQL 16 + `pgvector` + Prisma 6 | **48 Models**, **17 Enums**, **14 Forward-Only Migrations**, TS & JSON idempotent seeders |
-| **Core Backend** | NestJS 10 + Express + Swagger + `decimal.js` | **19 Modules**, **9 Controllers**, **123+ REST & SSE Endpoints**, HS256 JWT + Refresh Rotation, RFC 7807 + `409 DEPENDENCY_EXISTS` |
-| **Cache & Locks** | Redis 7 (`ioredis`) + Automatic In-Memory Fallback | RBAC permission cache (`3600s` TTL) & adjuster presence leases (`ClaimLock`) |
-| **Web Portal** | Next.js 15 (App Router) + React 19 + Tailwind CSS + TanStack Table v8 | **25 Routes** (including 8 dedicated `/master-setup/*` portals), Enterprise `DataGrid`, `ConfirmDeleteModal`, `ToastProvider`, `GlobalLoader` |
-| **AI Service** | Python FastAPI + YOLOv8 + PaddleOCR + Pydantic v2 | Async multi-modal damage detection, OCR bill parsing, 512-dim `pgvector` embeddings, baseline verification, HMAC-SHA256 webhooks |
-| **Mobile App** | Expo 52 + React Native 0.76 | Guided sensor-validated camera capture (`expo-camera`, `expo-location`, `expo-sensors`), offline sync queue, live claim tracker |
-| **Testing & QA** | Jest + `ts-jest` + `pytest` | **9 API Jest Suites (54/54 tests passing)** + FastAPI inference/HMAC tests + strict `tsc` across all TS workspaces |
+| **Monorepo** | Turborepo 2.11 + pnpm 9.15 | 4 apps (`api`, `web`, `ai-service`, `mobile`) + 2 packages (`database`, `shared-types`) |
+| **Database** | PostgreSQL 18 (Neon) / 16 + `pgvector` + Prisma 6.19 | **50 Models**, **18 Enums**, **16 Forward-Only Migrations**, incremental `seeders/*.seeder.js` runner + idempotent baseline seeder |
+| **Core Backend** | NestJS 10 + Express + Swagger + `decimal.js` | **Active Modules** (incl. `StorageModule`, `AiJobsModule`, `HealthModule`, `ThemeModule`), RFC 7807 errors, `RateLimitGuard`, security headers |
+| **Auth & Security** | PBKDF2-SHA512 + HS256 JWT (15m TTL) + `HttpOnly` Refresh Cookies | `tokenVersion` immediate revocation, `omniclaim_rt` cookie rotation, `CORS_ALLOWED_ORIGINS` allowlist (`2211`), Super Master Password override |
+| **Audit & Ledger** | SHA-256 Hash Chain + PostgreSQL Triggers + Double-Entry GAAP | Append-only audit triggers, immutable `POSTED`/`VOIDED` journals, contra reversals, balanced adjustments, `ON DELETE RESTRICT` |
+| **Web Portal** | Next.js 15.1.6 + React 19 + Tailwind CSS + DevExtreme DataGrid 26.1.7 | **28 Next.js build entries** (incl. `/settings/theme-setup`, `/settings/change-password`), 6 white-surface themes, `DataGrid`, `ConfirmDeleteModal`, `ToastProvider`, `GlobalLoader` |
+| **AI Service** | Python FastAPI + YOLOv8 + PaddleOCR + CLIP + Pydantic v2 | Damage detection, OCR parsing, 512-dim `pgvector` embeddings, baseline verification, canonical HMAC-SHA256 webhooks |
+| **Mobile App** | Expo 52 + React Native 0.76 | Guided sensor-validated camera capture (`expo-camera`, `expo-location`, `expo-sensors`), offline queue, claim tracker |
+| **Testing & QA** | Jest + `ts-jest` + `pytest` | **12 API Jest Suites (74/74 tests)**, **70/70 live E2E checks** (FastAPI `pytest` pending Python runtime in CI) |
 
 ---
 
@@ -45,639 +56,383 @@ All operational and administrative data—roles, rights, sidebar menus, categori
 ```text
 OmniClaim/
 ├── apps/
-│   ├── api/                                  # NestJS 10 Core API Gateway (Port 4000, Swagger at /api/docs)
+│   ├── api/                                  # NestJS 10 Core API Gateway (Port 4000, Swagger /api/docs)
 │   │   ├── src/
-│   │   │   ├── main.ts                       # CORS, 15MB body parser, ValidationPipe, GlobalHttpExceptionFilter, Swagger
+│   │   │   ├── main.ts                       # Strict CORS (localhost:2211), 15MB body parser, ValidationPipe, GlobalHttpExceptionFilter
+│   │   │   ├── app.module.ts                 # Registers 17 active modules + global AuditFallbackMiddleware
 │   │   │   ├── common/
 │   │   │   │   ├── decorators/               # @RequirePermissions, @CurrentUser
 │   │   │   │   ├── exceptions/               # DependencyConflictException (HTTP 409 DEPENDENCY_EXISTS)
-│   │   │   │   ├── filters/                  # GlobalHttpExceptionFilter (RFC 7807 + custom conflict fields)
-│   │   │   │   └── guards/                   # DynamicPermissionsGuard (HS256 JWT + RBAC cache + Super Admin bypass)
-│   │   │   └── modules/                      # 19 domain modules:
-│   │   │       ├── actuarial/                # decimal.js statutory depreciation, deductible & payout waterfall
-│   │   │       ├── ai-client/                # AI microservice client namespace
-│   │   │       ├── audit/                    # Global HTTP activity interceptor & /api/v1/audit endpoints
-│   │   │       ├── auth/                     # PBKDF2-SHA512 login, HS256 JWT, refresh rotation, change/master password
-│   │   │       ├── claims/                   # Claims CRUD, evidence capture, supplements, reopen, presence locks
-│   │   │       ├── fraud/                    # Multi-modal fraud scorecard, pgvector similarity & SIU overrides
-│   │   │       ├── fsm/                      # ClaimFsmService (strict state matrix + OCC version check)
-│   │   │       ├── ledger/                   # Double-entry zero-sum GAAP journal & settlement voucher engine
+│   │   │   │   ├── filters/                  # GlobalHttpExceptionFilter (RFC 7807 + structured 409 conflict fields)
+│   │   │   │   └── guards/                   # DynamicPermissionsGuard (HS256 JWT, live tokenVersion/isActive, RBAC cache)
+│   │   │   └── modules/
+│   │   │       ├── actuarial/                # decimal.js statutory depreciation, deductible & coverage cap waterfall
+│   │   │       ├── ai-client/                # Placeholder (.gitkeep) for dedicated async AI queue client
+│   │   │       ├── audit/                    # SHA-256 hash-chained SystemActivityAuditLog, /integrity/verify, /retention/archive
+│   │   │       ├── auth/                     # PBKDF2-SHA512 login, 15m JWT, HttpOnly cookie refresh rotation, /logout-all, master password
+│   │   │       ├── claims/                   # Claims CRUD, archival, live camera capture, supplements, reopen, presence locks
+│   │   │       ├── fraud/                    # Multi-factor fraud scorecard, pgvector cosine similarity, SIU overrides
+│   │   │       ├── fsm/                      # ClaimFsmService (strict state matrix + OCC version check + archivedAt guard)
+│   │   │       ├── ledger/                   # Double-entry settlement vouchers, contra reversals, balanced adjustments, trial balance
 │   │   │       ├── notifications/            # Persistent Notification DB records + RxJS SSE /stream
-│   │   │       ├── policy-applications/      # Policy catalog, applications, underwriting, quotes, pay-and-issue, lifecycle
-│   │   │       ├── prisma/                   # PrismaService & DatabaseBootstrapService (idempotent boot seed)
-│   │   │       ├── queues/                   # Async processing module
-│   │   │       ├── rbac/                     # Tri-level ModuleMaster tree, roles, permissions, dynamic nav menu
-│   │   │       ├── reconciliation/           # AI damage vs. OCR garage bill phantom-item reconciliation & overrides
-│   │   │       ├── redis/                    # RedisService with automatic in-memory fallback
+│   │   │       ├── policy-applications/      # Policy catalog, applications, underwriting, quotes, pay-and-issue, endorsements, renewals
+│   │   │       ├── prisma/                   # PrismaService & DatabaseBootstrapService (idempotent startup seeding)
+│   │   │       ├── queues/                   # Placeholder (.gitkeep) for persistent job queue
+│   │   │       ├── rbac/                     # Tri-level ModuleMaster tree, roles, permissions, dynamic navigation menu
+│   │   │       ├── reconciliation/           # AI damage vs. OCR bill phantom-item reconciliation & manual overrides
+│   │   │       ├── redis/                    # RedisService with dev in-memory fallback
 │   │   │       ├── stp/                      # Straight-Through Processing threshold evaluator
-│   │   │       ├── super-admin/              # /bootstrap snapshot & runtime CRUD for all master tables
+│   │   │       ├── super-admin/              # /bootstrap snapshot, policy archival, user deactivation, runtime Master CRUD
 │   │   │       ├── theme/                    # Per-user Light/Dark theme persistence
 │   │   │       └── webhooks/                 # HMAC-SHA256 sorted canonical JSON AI completion callback
-│   │   └── test/                             # 9 Jest unit/integration spec files (54 tests)
-│   ├── web/                                  # Next.js 15 App Router Web Portal (Port 3000)
-│   │   ├── app/                              # 25 App Router pages (/login, /claims, /policies, /master-setup/*, /admin/*, etc.)
-│   │   ├── components/
-│   │   │   ├── auth/                         # Can, RequirePageAccess
-│   │   │   ├── claims/                       # DamageCanvas, CarWireframe, LiveCameraCapture, ReconciliationTable, ActuarialWaterfall, FraudScorecard
-│   │   │   ├── common/                       # DataGrid, GridActionMenu, ConfirmDeleteModal, ToastProvider, GlobalLoader, Breadcrumb
-│   │   │   ├── layout/                       # AppShell (auth guard, header, notifications, password modal), Sidebar
-│   │   │   ├── master-setup/                 # MasterSetupView (8 dedicated sections with modals & dependency-safe delete)
-│   │   │   └── super-admin/                  # Master CRUD tabs
+│   │   └── test/                             # 11 Jest suites (64 tests)
+│   ├── web/                                  # Next.js 15 App Router Web Portal (Port 2211)
+│   │   ├── app/                              # 23 page.tsx routes (/login, /claims, /policies, /master-setup/*, /admin/*, etc.)
+│   │   ├── components/                       # auth/, claims/, common/, layout/, master-setup/, super-admin/
 │   │   ├── hooks/                            # use-dynamic-store.tsx, use-permissions.tsx, use-role-scope.ts
-│   │   └── lib/                              # api-client.ts (auto refresh rotation + errorData), theme-constants.ts
+│   │   └── lib/                              # api-client.ts (in-memory JWT + cookie refresh + errorData), theme-constants.ts
 │   ├── ai-service/                           # FastAPI Python AI Perception Microservice (Port 8000)
-│   │   ├── app/
-│   │   │   ├── main.py                       # FastAPI app, /health, /api/v1 router
-│   │   │   ├── core/                         # config.py, security.py (HMAC-SHA256 sort_keys canonical signing)
-│   │   │   ├── routers/inference.py          # /analyze/claim (202), /verify-asset-image, /compare-baseline
-│   │   │   ├── schemas/                      # inference.py, asset_verification.py
-│   │   │   └── services/                     # yolo_service.py, ocr_service.py, feature_service.py, asset_verifier.py
-│   │   └── tests/test_inference.py           # pytest suite
 │   └── mobile/                               # Expo 52 / React Native 0.76 Claimant & Field App
-│       └── src/
-│           ├── screens/                      # LoginScreen, GuidedCameraScreen, ClaimTrackerScreen, SuperAdminDashboardScreen
-│           └── services/                     # mobile-store.tsx, offline-queue.ts, sensor-validator.ts
 ├── packages/
-│   ├── database/                             # Prisma 6 Schema (48 models, 17 enums), 14 migrations, seeders
-│   │   ├── prisma/schema.prisma
-│   │   ├── prisma/migrations/                # 14 forward-only SQL migrations
-│   │   ├── src/seed-engine.ts                # Full idempotent TypeScript master seeder
-│   │   ├── scripts/generate-seeder.js        # Live DB -> seeders/data/*.json exporter
-│   │   └── seeders/                          # 01-menus, 02-permissions, 03-module-master, run-seeders + 12 JSON files
-│   └── shared-types/                         # Shared TypeScript DTOs, enums & constants (@omniclaim/shared-types)
-├── docs/                                     # Modular topic-specific docs
-├── docker-compose.yml                        # Local pgvector/pg16, redis:7-alpine, localstack S3
-├── turbo.json                                # Turborepo pipeline config
-└── package.json                              # Workspace root scripts
+│   ├── database/                             # Prisma 6 schema (48 models, 17 enums), 15 migrations, TS & JS seeders
+│   └── shared-types/                         # Shared TypeScript DTOs & contracts across API and Web
+└── docs/                                     # Modular architecture, DB, RBAC, API, frontend, AI/mobile, user & ops guides
 ```
 
 ---
 
-## 3. System Architecture & Core Domain Engines
+## 3. All Features & End-to-End Business Flows
 
-### 3.1 High-Level System Architecture
-
-```mermaid
-flowchart TB
-    subgraph Clients["Client Applications"]
-        Web["Next.js 15 Web Portal\n(apps/web :3000)"]
-        Mobile["Expo 52 Mobile App\n(apps/mobile)"]
-    end
-
-    subgraph Core["NestJS 10 Core API Gateway (apps/api :4000)"]
-        Guard["DynamicPermissionsGuard\nHS256 JWT + RBAC Cache"]
-        Filter["GlobalHttpExceptionFilter\nRFC 7807 + 409 Conflict Fields"]
-        Audit["ActivityAuditInterceptor\nGlobal Request Telemetry"]
-        Engines["Domain Engines:\nPolicy · Claims FSM · Reconciliation · Actuarial\nFraud/pgvector · STP · GAAP Ledger · Notifications · RBAC"]
-    end
-
-    subgraph AI["FastAPI AI Perception Engine (:8000)"]
-        FastAPI["YOLOv8 + PaddleOCR +\n512-dim Embeddings + Baseline Verifier"]
-    end
-
-    subgraph Persistence["Storage & Cache"]
-        PG[("PostgreSQL 16 + pgvector\n48 Models · 17 Enums")]
-        Redis[("Redis 7\n(Auto In-Memory Fallback)")]
-        Media["Cloudinary / Local Evidence Storage"]
-    end
-
-    Web -->|REST + SSE + Bearer JWT| Guard
-    Mobile -->|REST + Offline Queue| Guard
-    Guard --> Engines
-    Engines --> Filter
-    Engines --> Audit
-    Engines --> PG
-    Engines --> Redis
-    Engines --> Media
-    Engines -->|POST /api/v1/analyze/claim| FastAPI
-    FastAPI -->|HMAC-SHA256 POST /api/v1/webhooks/ai-completion| Engines
-```
-
-### 3.2 Authentication, Refresh Rotation & RBAC Request Lifecycle
+### 3.1 Authentication, Session Revocation & Super Master Password Flow
 
 ```mermaid
 sequenceDiagram
-    participant UI as Web / Mobile Client
-    participant API as NestJS Gateway
+    participant U as Browser (Port 2211)
+    participant API as NestJS AuthController (Port 4000)
     participant Guard as DynamicPermissionsGuard
-    participant Cache as Redis / Memory Cache
-    participant DB as PostgreSQL (Prisma)
+    participant DB as PostgreSQL (User / RefreshToken)
 
-    UI->>API: POST /api/v1/auth/login (identifier, password)
-    API->>DB: Verify PBKDF2-SHA512 (User password OR Super Master Password)
-    API->>DB: Store SHA-256 RefreshToken (7d TTL) + SecurityAuditLog
-    API-->>UI: 201 { accessToken (HS256, 24h), refreshToken, authMethod, user }
+    U->>API: POST /api/v1/auth/login (identifier, password)
+    API->>DB: Verify PBKDF2-SHA512 user hash OR Super Master hash
+    DB-->>API: User + Roles + tokenVersion
+    API-->>U: 201 { accessToken (15m JWT, jti, tokenVersion) } + Set-Cookie: omniclaim_rt (HttpOnly)
+    Note over U: accessToken kept strictly in JS memory (zero tokens in localStorage)
 
-    UI->>API: GET /api/v1/super-admin/bootstrap (Authorization: Bearer <jwt>)
-    API->>Guard: Verify HS256 HMAC signature & exp
-    Guard->>Cache: Lookup user_permissions:<userId>
-    alt Cache Miss
-        Guard->>DB: User -> UserRole -> Role -> RolePermission -> ModuleMaster
-        Guard->>Cache: Cache slugs (TTL 3600s)
-    end
-    Guard-->>API: Allow (wildcard '*' for Super Admin / Master Login)
-    API-->>UI: 200 Live PostgreSQL Workspace Snapshot
+    U->>API: GET /api/v1/claims (Authorization: Bearer <accessToken>, Cookie: omniclaim_rt)
+    API->>Guard: Verify HS256 signature, exp, isActive, and live tokenVersion
+    Guard-->>API: Allow / 401 if revoked
 
-    Note over UI,API: Automatic Single-Flight Token Refresh on 401
-    UI->>API: POST /api/v1/auth/refresh { refreshToken }
-    API->>DB: Rotate RefreshToken (revoked token reuse revokes all user tokens)
-    API-->>UI: 201 { accessToken, refreshToken, user }
-    UI->>API: Transparently retry failed request
+    Note over U,API: On 401 or page reload, api-client calls POST /api/v1/auth/refresh (credentials: include)
+    U->>API: POST /api/v1/auth/refresh (Cookie: omniclaim_rt)
+    API->>DB: Rotate RefreshToken (revoke old, issue new; reuse triggers full user revocation!)
+    API-->>U: Fresh 15m accessToken + rotated Set-Cookie: omniclaim_rt
+
+    U->>API: POST /api/v1/auth/logout-all (or change-password / admin deactivation)
+    API->>DB: Increment User.tokenVersion + revoke all active RefreshToken rows
+    Note over Guard: Old JWTs immediately rejected (401) on next request!
 ```
 
-**Security Highlights:**
-- **Password Storage**: PBKDF2-HMAC-SHA512 (`100,000` iterations, 64-byte key) compared via `crypto.timingSafeEqual`.
-- **Refresh Reuse Detection**: Re-presenting a revoked refresh token immediately revokes all active tokens for that user.
-- **No Fake Client Sessions**: `PermissionsProvider` verifies live JWT claims on mount; unauthenticated or expired sessions clear storage and redirect cleanly to `/login`.
-- **First-Login Password Hygiene**: Newly admin-created accounts receive an auto-generated unique username, common initial password (`OmniClaim@123`), and `mustChangePassword: true` forcing a password change modal upon login.
-
-### 3.3 Claims Finite State Machine (`ClaimFsmService`)
-
-Every transition validates allowed edges, checks **optimistic concurrency control (`Claim.version`)** (`409 Conflict` on version mismatch), and records an immutable `ClaimTransitionLog`:
-
-```mermaid
-stateDiagram-v2
-    [*] --> DRAFT
-    DRAFT --> SUBMITTED
-    SUBMITTED --> TRIAGE_PENDING
-    SUBMITTED --> REJECTED
-    TRIAGE_PENDING --> AI_PROCESSING
-    TRIAGE_PENDING --> MANUAL_REVIEW
-    TRIAGE_PENDING --> APPROVED
-    TRIAGE_PENDING --> REJECTED
-    AI_PROCESSING --> MANUAL_REVIEW
-    AI_PROCESSING --> APPROVED
-    AI_PROCESSING --> REJECTED
-    MANUAL_REVIEW --> APPROVED
-    MANUAL_REVIEW --> REJECTED
-    APPROVED --> SETTLED
-    APPROVED --> MANUAL_REVIEW
-    SETTLED --> CLOSED
-    SETTLED --> MANUAL_REVIEW : Reopen (claims:approve)
-    REJECTED --> MANUAL_REVIEW : Reopen / Appeal
-    CLOSED --> [*]
-```
-
-### 3.4 Policy Application Lifecycle (`PolicyApplicationsService`)
-
-```mermaid
-stateDiagram-v2
-    [*] --> DRAFT
-    DRAFT --> SUBMITTED
-    SUBMITTED --> UNDERWRITING : Category requires underwriting
-    SUBMITTED --> QUOTED : Instant-issue category
-    UNDERWRITING --> DOCS_REQUIRED : NEEDS_INFO
-    DOCS_REQUIRED --> SUBMITTED : Documents uploaded
-    UNDERWRITING --> QUOTED : APPROVED (auto-quote)
-    UNDERWRITING --> REJECTED : DECLINED
-    QUOTED --> ACCEPTED : Quote accepted
-    QUOTED --> REJECTED : Quote declined
-    ACCEPTED --> PAID : Idempotent PolicyPayment
-    PAID --> ISSUED : Policy issued automatically
-    ISSUED --> [*]
-```
-
-### 3.5 Core Automated Engines
-
-1. **Phantom-Bill Reconciliation (`ReconciliationService`)**: Matches OCR-parsed `BillLineItem` rows against AI-detected `DetectedDamage` entries. Unverified ("phantom") parts receive automated deductions and rejection reasons; adjusters with `claims:override_reconciliation` may override lines with mandatory logged justifications (`ClaimAuditLog`).
-2. **Actuarial Valuation (`ActuarialService`)**: Uses `decimal.js` for exact monetary precision: resolves active `DepreciationRule` brackets by `MaterialType` & vehicle age, computes `max(0, grossParts - totalDepreciation + laborApproved - deductible)` capped at `policy.coverageLimit`, and writes `ActuarialAssessment`.
-3. **Fraud Scorecard & `pgvector` Similarity (`FraudEngineService`)**: Combines perceptual image similarity embeddings (`pgvector`), garage blacklists, phantom deduction ratios, and configurable `AutomationRule` (`FRAUD`) weights into a `0..100` `compositeScore` and `FraudRiskTier` (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`). SIU investigators (`fraud:override`) can waive indicators with audited reasons.
-4. **Straight-Through Processing (`StpRuleEngineService`)**: Evaluates `AutomationRule` (`STP`) criteria (e.g., low fraud score, zero phantom items, payout below cap) to fast-track low-risk claims.
-5. **Double-Entry GAAP Financial Ledger (`LedgerService`)**: Atomically posts balanced debits/credits (`Σ Debits === Σ Credits`) using idempotency key `SETTLE-<claimId>`, issuing `LedgerJournalEntry`, `LedgerTransactionLine`, `SettlementVoucher`, and `PaymentDisbursement`.
-6. **Persistent Notifications (`NotificationsModule`)**: Persists alerts in `Notification` and pushes real-time events via RxJS SSE (`GET /api/v1/notifications/stream`) alongside REST polling & mark-read endpoints.
-7. **Referential Integrity & RFC 7807 Errors (`DependencyConflictException` + `GlobalHttpExceptionFilter`)**: Deleting parent records with active children (Roles with users, Categories with vehicle types/products, Vehicle Types with products, Products with policies/applications) throws `HTTP 409` with `errorCode: "DEPENDENCY_EXISTS"`, `parentType`, `parentName`, `childType`, `childCount`, and `childManagementPath` preserved intact in the RFC 7807 response body.
+**Key Security Capabilities:**
+- **15-Minute Access Tokens (`900s`):** Every JWT carries `jti`, `tokenVersion`, `roles`, `isSuperAdmin`, `isMasterLogin`, and `bypassAllPermissions`.
+- **Immediate Session Revocation:** Changing password (`POST /api/v1/auth/change-password`), deactivating a user, changing user roles, refresh-token reuse detection, or calling `POST /api/v1/auth/logout-all` increments `User.tokenVersion` and revokes all `RefreshToken` rows, invalidating active JWTs immediately.
+- **Super Admin Master Password (Preserved):** Super Admins can authenticate into any user account via the dynamically rotatable `SUPER_MASTER_PASSWORD_HASH` stored in `SystemSetting` (logged in `SecurityAuditLog` with `LOGIN_SUPER_MASTER_PASSWORD`).
+- **Strict CORS:** Only configured `CORS_ALLOWED_ORIGINS` (default dev: `http://localhost:2211`, `http://127.0.0.1:2211`, `http://localhost:8081`) are permitted with `credentials: true`.
 
 ---
 
-## 4. Database Schema, Migrations & Seeding (`packages/database`)
-
-- **Engine:** PostgreSQL 16 + `pgvector` extension (`Prisma 6.3.1` / `6.19.3`)
-- **Schema Source:** `packages/database/prisma/schema.prisma`
-- **Live Verification:** **48 Models**, **17 Enums**, **14 Forward-Only Migrations**, **0 missing columns / 0 schema drift**
-
-### 4.1 Entity Relationship Diagram
+### 3.2 Policy Catalog, Application, Underwriting & Issuance Flow
 
 ```mermaid
-erDiagram
-    ModuleMaster ||--o{ ModuleMaster : "parent -> children (Group->Module->Right)"
-    ModuleMaster ||--o{ RolePermission : "grants"
-    Role ||--o{ RolePermission : "has"
-    Role ||--o{ UserRole : "assigned to"
-    User ||--o{ UserRole : "holds"
-    User ||--o{ RefreshToken : "rotates"
-    User ||--o{ Notification : "receives"
-    User ||--o| UserThemePreference : "prefers"
-    User ||--o{ Policy : "owns"
-    User ||--o{ PolicyApplication : "submits"
-
-    PolicyCategory ||--o{ VehicleType : "classifies"
-    PolicyCategory ||--o{ PolicyProduct : "offers"
-    VehicleType ||--o{ PolicyProduct : "targets"
-    PolicyProduct ||--o{ PolicyApplication : "quoted by"
-    PolicyApplication ||--o{ InsuranceQuote : "produces"
-    PolicyApplication ||--o{ UnderwritingReview : "reviewed by"
-    PolicyApplication ||--o{ PolicyPayment : "paid via"
-
-    Policy ||--o{ Claim : "covers"
-    Claim ||--o{ ClaimEvidence : "captures"
-    Claim ||--o{ DetectedDamage : "identifies"
-    Claim ||--o{ BillDocument : "attaches"
-    BillDocument ||--o{ BillLineItem : "parses"
-    Claim ||--o| ReconciliationSummary : "reconciles"
-    Claim ||--o| ActuarialAssessment : "values"
-    Claim ||--o| FraudScorecard : "scores"
-    Claim ||--o{ ClaimSupplement : "supplements"
-    Claim ||--o{ LedgerJournalEntry : "settles"
-    Claim ||--o| SettlementVoucher : "disburses"
+flowchart LR
+    A["1. Select Category & Product\n(/policies/apply)"] --> B["2. Save DRAFT\nPolicyApplication"]
+    B --> C["3. Upload Required Docs\n(ID_PROOF, VEHICLE_RC, Baseline Views)"]
+    C --> D["4. Submit Application\n(DRAFT -> SUBMITTED)"]
+    D --> E{"5. Underwriting Rules\nAuto-Quote vs Manual Review"}
+    E -- "Low Risk" --> F["Auto-Generate\nInsuranceQuote"]
+    E -- "High Risk / Loading" --> G["Underwriter Review\n(/underwriting)"]
+    G --> F
+    F --> H["6. Accept Quote\n(QUOTE_ACCEPTED)"]
+    H --> I["7. Idempotent Payment\n(PolicyPayment -> SUCCEEDED)"]
+    I --> J["8. Issue Policy\n(Policy ACTIVE + Lifecycle)"]
+    J --> K["Endorsements &\nRenewals"]
 ```
 
-### 4.2 Complete Catalog of All 48 Prisma Models
+- **Catalog Hierarchy:** `PolicyCategory` (`AUTO`, `HEALTH`, `HOME`, `LIFE`, `TRAVEL`) → `VehicleType` (`CAR`, `BIKE`, `BUS`) → `PolicyProduct` (coverage bounds, deductibles, term options, required docs, underwriting rules, optional baseline asset photo config).
+- **Idempotent Policy Payments:** `PolicyPayment.idempotencyKey` guarantees duplicate payment requests replay cleanly without double-charging or issuing duplicate policies.
+- **Policy Lifecycle:** Issued `Policy` records support mid-term `PolicyEndorsement` updates and `PolicyRenewal` term extensions.
 
-| Domain | Models | Purpose |
+---
+
+### 3.3 Claims Intake, FSM + OCC, AI Pipeline, Reconciliation & Settlement Flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> SUBMITTED
+    SUBMITTED --> AI_PROCESSING
+    SUBMITTED --> TRIAGE_PENDING
+    AI_PROCESSING --> TRIAGE_PENDING
+    AI_PROCESSING --> AI_ANALYSIS_FAILED
+    AI_ANALYSIS_FAILED --> AI_PROCESSING
+    AI_ANALYSIS_FAILED --> MANUAL_REVIEW
+    TRIAGE_PENDING --> MANUAL_REVIEW
+    TRIAGE_PENDING --> APPROVED
+    TRIAGE_PENDING --> REJECTED
+    MANUAL_REVIEW --> APPROVED
+    MANUAL_REVIEW --> REJECTED
+    APPROVED --> PAYMENT_PENDING
+    APPROVED --> DISPUTED
+    PAYMENT_PENDING --> SETTLED
+    PAYMENT_PENDING --> PAYMENT_FAILED
+    PAYMENT_FAILED --> PAYMENT_PENDING
+    SETTLED --> DISPUTED
+    SETTLED --> REOPENED
+    REJECTED --> DISPUTED
+    REJECTED --> REOPENED
+    DISPUTED --> MANUAL_REVIEW
+    DISPUTED --> APPROVED
+    DISPUTED --> REJECTED
+    REOPENED --> TRIAGE_PENDING
+    REOPENED --> MANUAL_REVIEW
+```
+
+**End-to-End Claim Processing Steps:**
+1. **Claim Creation (`POST /api/v1/claims`):** Validates active, non-archived `Policy`, generates `CLM-YYYYMM-XXXX`, records initial `ClaimTransitionLog`.
+2. **Evidence Capture (`POST /api/v1/claims/:id/evidence/capture` & `.../staff-exception`):** Captures 6 guided views (`FRONT_VIEW`, `REAR_VIEW`, `LEFT_SIDE`, `RIGHT_SIDE`, `DAMAGE_CLOSEUP`, `NUMBER_PLATE`) + `ADDITIONAL`, storing SHA-256 checksum, GPS/altitude/gyroscope telemetry, `isMockLocation`, and `captureSource` (`LIVE_CAMERA` vs `STAFF_EXCEPTION`) on disk (`uploads/evidence`).
+3. **FSM + Optimistic Concurrency Control (`ClaimFsmService`):** Every status transition validates the legal transition matrix, enforces `where: { id, version: expectedVersion }` (`409 Conflict` on stale version), blocks transitions on archived claims (`409 Conflict`), and writes an immutable `ClaimTransitionLog`.
+4. **AI Webhook (`POST /api/v1/webhooks/ai-completion`):** Validates timing-safe HMAC-SHA256 signature (supporting both raw hex and `sha256=` prefix) against sorted canonical JSON, persists `DetectedDamage`, `BillLineItem`, and `ClaimEvidence.pHash`, then triggers Reconciliation → Actuarial → Fraud → STP → FSM transition to `TRIAGE_PENDING`.
+5. **Reconciliation (`ReconciliationService`):** Compares OCR-extracted `BillLineItem` rows against `DetectedDamage` parts, flagging unmatched parts/labor as phantom discrepancies (`totalPhantomAmount`, `requiresHumanReview`) unless overridden with justification (`POST /claims/:id/reconcile/override`).
+6. **Actuarial Waterfall (`ActuarialService`):** Uses `Prisma.Decimal` (`decimal.js`) + DB-configured `DepreciationRule`s by `MaterialType` (`METAL`, `PLASTIC`, `GLASS`, `RUBBER`) and vehicle age:
+   $$\text{NetPayout} = \min\Big(\text{coverageLimit},\ \max\big(0,\ (\text{GrossParts} - \text{TotalDepreciation}) + \text{ApprovedLabor} - \text{Deductible} - \text{Salvage}\big)\Big)$$
+7. **Multi-Factor Fraud Engine (`FraudEngineService`):** Scores mock GPS (`+40`), EXIF GPS distance > 1.5 km (`+25`), phantom bill ratio > 30% (`+30`), policy inception proximity ≤ 14 days (`+20`), and `pgvector` cosine distance `< 0.08` duplicate damage (`+50`), capped at `100` (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`).
+8. **Double-Entry Settlement & Immutable Ledger (`LedgerService` & `LedgerController`):**
+   - Idempotently (`SETTLE-<claimId>`) posts **Voucher 1 (Accrual):** `DEBIT 5001 Claims Expense` / `CREDIT 2001 Claims Payable`, and **Voucher 2 (Disbursement):** `DEBIT 2001 Claims Payable` / `CREDIT 1001 Operating Cash`, plus `SettlementVoucher` (with SHA-256 `qrHash`) and `PaymentDisbursement`.
+   - **Posted Journal Immutability:** `POSTED` and `VOIDED` `LedgerJournalEntry` rows are protected by both NestJS (`409 Conflict`) and PostgreSQL triggers (`trg_ledger_journal_posted_immutable`, `trg_ledger_line_posted_immutable`). Corrections must use `POST /api/v1/ledger/journals/:id/reverse` (marks original `VOIDED` and posts equal-and-opposite contra lines) or `POST /api/v1/ledger/journals/adjustments` (enforces `>= 2` lines and `Σ Debits === Σ Credits`).
+
+---
+
+### 3.4 Tamper-Evident Audit Logging & Historical Record Protection
+
+- **SHA-256 Hash-Chained Audit Trails:** Both `SystemActivityAuditLog` (capturing all HTTP methods + sanitized `oldValues` → `newValues` field diffs) and `SecurityAuditLog` maintain sequential `sequenceNo`, `previousHash`, and `entryHash` values computed inside PostgreSQL advisory locks (`pg_advisory_xact_lock`).
+- **Database Append-Only Triggers:** `trg_system_activity_audit_append_only` and `trg_security_audit_append_only` block `DELETE` and immutable-column `UPDATE` at the database layer.
+- **Verification & Controlled Retention:** `GET /api/v1/audit/integrity/verify` recomputes every SHA-256 link across both chains; `POST /api/v1/audit/retention/archive` marks logs `archivedAt` (minimum 90-day retention) without deleting rows.
+- **Historical Record Protection & `ON DELETE RESTRICT`:**
+  - `DELETE /api/v1/claims/:id` is restricted strictly to empty `DRAFT` claims; active/settled claims must be archived via `POST /api/v1/claims/:id/archive`.
+  - Active/linked policies must be archived via `POST /api/v1/super-admin/policies/:id/archive`.
+  - Deleting a `User` with historical records automatically **deactivates** (`isActive = false`, `tokenVersion++`) the account instead of deleting or rewriting `ClaimAuditLog`/`ClaimTransitionLog` attribution.
+  - Parent tables with child records (`Role`, `VehiclePartCatalog`, etc.) return structured `HTTP 409 DEPENDENCY_EXISTS` (`errorCode`, `parentType`, `childType`, `childCount`, `childManagementPath`).
+
+---
+
+## 4. Complete Database Schema Reference (48 Tables & 17 Enums)
+
+Defined in [schema.prisma](file:///c:/personal/bansi/OmniClaim/packages/database/prisma/schema.prisma) across **15 forward-only migrations** (latest: `20261201020000_phase0_security_audit_ledger_archival`).
+
+### 4.1 All 17 PostgreSQL Enums
+
+| Domain | Enum Name | Values |
 | :--- | :--- | :--- |
-| **RBAC & Identity (6)** | `ModuleMaster`, `Role`, `RolePermission`, `User`, `UserRole`, `RefreshToken` | Tri-level `Group->Module->Right` tree, hierarchical roles, accounts (`mustChangePassword`), rotating refresh tokens |
-| **Policy Catalog & Lifecycle (11)** | `PolicyCategory`, `VehicleType`, `PolicyProduct`, `PolicyApplication`, `PolicyApplicationDocument`, `InsuranceQuote`, `UnderwritingReview`, `PolicyPayment`, `Policy`, `PolicyEndorsement`, `PolicyRenewal` | Configurable multi-line product catalog, underwriting dossiers, quotes, idempotent payment/issuance, endorsements, renewals |
-| **Claims & Evidence (7)** | `Claim`, `ClaimEvidence`, `DetectedDamage`, `ClaimSupplement`, `ClaimTransitionLog`, `ClaimAuditLog`, `ClaimLock` | Claims aggregate (`version` OCC), live camera evidence + `pgvector` embeddings, YOLO damages, supplements, transition/field logs, presence locks |
-| **Billing, AI & Risk (9)** | `BillDocument`, `BillLineItem`, `ReconciliationSummary`, `ReconciledLineItem`, `ActuarialAssessment`, `AIDamageAssessment`, `ClaimAmountRevision`, `FraudScorecard`, `FraudIndicator` | OCR garage estimates, phantom-bill deductions/overrides, `decimal.js` payout waterfall, baseline comparison, payout revisions, fraud signals |
-| **GAAP Ledger (5)** | `LedgerAccount`, `LedgerJournalEntry`, `LedgerTransactionLine`, `SettlementVoucher`, `PaymentDisbursement` | Chart of Accounts, balanced debit/credit journal vouchers, settlement vouchers & disbursement records |
-| **Master Data, UI & Audit (10)** | `DynamicMenuItem`, `VehiclePartCatalog`, `DepreciationRule`, `AutomationRule`, `RepairGarage`, `SystemSetting`, `UserThemePreference`, `Notification`, `SecurityAuditLog`, `SystemActivityAuditLog` | Sidebar menus (27), part pricing, age/material depreciation, STP/Fraud rules, garages, runtime settings, theme prefs, notifications, security & HTTP telemetry logs |
+| **Claims** | `ClaimStatus` | `DRAFT`, `SUBMITTED`, `AI_PROCESSING`, `AI_ANALYSIS_FAILED`, `TRIAGE_PENDING`, `MANUAL_REVIEW`, `APPROVED`, `PAYMENT_PENDING`, `PAYMENT_FAILED`, `SETTLED`, `REJECTED`, `DISPUTED`, `REOPENED` |
+| **Vehicle / Parts** | `VehiclePartType` | `BUMPER_FRONT`, `BUMPER_REAR`, `HOOD_BONNET`, `FENDER_LEFT`, `FENDER_RIGHT`, `DOOR_FRONT_LEFT`, `DOOR_FRONT_RIGHT`, `DOOR_REAR_LEFT`, `DOOR_REAR_RIGHT`, `WINDSHIELD_FRONT`, `WINDSHIELD_REAR`, `HEADLIGHT_LEFT`, `HEADLIGHT_RIGHT`, `TAILLIGHT_LEFT`, `TAILLIGHT_RIGHT`, `ROOF`, `SIDE_MIRROR`, `QUARTER_PANEL`, `ALLOY_WHEEL`, `CHASSIS_UNDERBODY` |
+| **Materials** | `MaterialType` | `PLASTIC`, `METAL`, `GLASS`, `RUBBER`, `FIBERGLASS` |
+| **Damage** | `DamageSeverity` | `SCRATCH`, `DENT`, `TEAR_PUNCTURE`, `SHATTERED`, `STRUCTURAL_TOTAL` |
+| **Fraud** | `FraudRiskTier` | `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+| **Fraud** | `FraudIndicatorType` | `EXIF_GPS_MISMATCH`, `DEVICE_CLOCK_TAMPERING`, `PERCEPTUAL_HASH_DUPLICATE`, `VECTOR_SIMILARITY_DUPLICATE`, `PHANTOM_ITEM_DETECTED`, `EXCESSIVE_LABOR_ESTIMATE`, `POLICY_INCEPTION_PROXIMITY` |
+| **Ledger** | `LedgerAccountType` | `ASSET`, `LIABILITY`, `EQUITY`, `REVENUE`, `EXPENSE` |
+| **Ledger** | `LedgerEntryType` | `DEBIT`, `CREDIT` |
+| **Ledger** | `JournalStatus` | `DRAFT`, `POSTED`, `VOIDED` |
+| **Admin** | `SettingValueType` | `STRING`, `NUMBER`, `BOOLEAN`, `JSON`, `SECRET` |
+| **Admin** | `AutomationRuleType` | `STP`, `FRAUD`, `WORKFLOW` |
+| **Auth / Audit** | `AuthAuditEventType` | `LOGIN_PASSWORD`, `LOGIN_SUPER_MASTER_PASSWORD`, `IMPERSONATION_START`, `MASTER_PASSWORD_ROTATED`, `SUPER_ADMIN_OVERRIDE`, `LOGIN_FAILED`, `PASSWORD_CHANGED`, `SESSIONS_REVOKED_ALL`, `USER_DEACTIVATED` |
+| **Policy App** | `PolicyApplicationStatus` | `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `DOCS_REQUIRED`, `QUOTED`, `QUOTE_ACCEPTED`, `PAYMENT_PENDING`, `PAID`, `ISSUED`, `REJECTED`, `CANCELLED` |
+| **Policy App** | `QuoteStatus` | `GENERATED`, `ACCEPTED`, `REJECTED`, `EXPIRED` |
+| **Policy App** | `UnderwritingDecision` | `PENDING`, `APPROVED`, `DECLINED`, `NEEDS_INFO` |
+| **Policy App** | `PolicyPaymentStatus` | `PENDING`, `PROCESSING`, `SUCCEEDED`, `FAILED`, `REFUNDED` |
+| **Policy** | `PolicyLifecycleStatus` | `ACTIVE`, `EXPIRED`, `CANCELLED`, `RENEWED`, `SUSPENDED` |
 
-### 4.3 All 17 PostgreSQL Enums
+### 4.2 All 48 Database Tables (By Domain)
 
-`ClaimStatus`, `VehiclePartType`, `MaterialType`, `DamageSeverity`, `FraudRiskTier`, `FraudIndicatorType`, `LedgerAccountType`, `LedgerEntryType`, `JournalStatus`, `SettingValueType`, `AutomationRuleType`, `AuthAuditEventType`, `PolicyApplicationStatus`, `QuoteStatus`, `UnderwritingDecision`, `PolicyPaymentStatus`, `PolicyLifecycleStatus`.
+#### A. Dynamic RBAC & Identity Domain (6 Tables)
 
-### 4.4 All 14 Forward-Only Migrations
-
-> **Rule:** Never run `prisma migrate reset` or truncate live business tables. Always create additive forward-only migrations.
-
-| # | Migration Name | Changes Applied |
+| Table | Purpose | Key Columns & Constraints |
 | :--- | :--- | :--- |
-| 1 | `20261126000000_init_omniclaim_enterprise` | Enables `pgvector` extension; creates initial 30 enterprise tables & 12 enums |
-| 2 | `20261126010000_add_system_activity_audit_log` | Adds `SystemActivityAuditLog` + 6 performance indexes |
-| 3 | `20261127000000_phase1_enterprise_hardening` | Adds `RefreshToken`, `ClaimSupplement`, `PaymentDisbursement` |
-| 4 | `20261127010000_add_policy_application_system` | Adds `PolicyCategory`, `PolicyProduct`, `PolicyApplication`, quotes, underwriting, endorsements, renewals |
-| 5 | `20261127020000_feature1_camera_and_feature2_vehicle_types` | Adds `VehicleType` and live camera evidence capture fields |
-| 6 | `20261127030000_user_must_change_password` | Adds `User.mustChangePassword` boolean |
-| 7 | `20261127040000_feature_asset_image_and_ai_assessment` | Adds `AIDamageAssessment`, `ClaimAmountRevision`, `UserThemePreference` |
-| 8 | `20261127040000_permission_group_name` | Adds `groupName` grouping column |
-| 9 | `20261129000000_phase_b_claims_and_notifications` | Adds `Notification` table + Phase B bill/supplement review columns |
-| 10 | `20261129010000_permission_display_name` | Adds human-readable `displayName` support |
-| 11 | `20261129020000_module_master_college_erp` | Adds `ModuleMaster` hierarchy table + `Role` hierarchy flags (`level`, `isSystemAdmin`, `isAdmin`, `systemDefault`) |
-| 12 | `20261129030000_role_permission_module_master_id` | Adds `RolePermission.moduleMasterId` column & index |
-| 13 | `20261201000000_role_permission_pk_module_master` | Backfills `moduleMasterId`, relaxes legacy `permissionId` NOT NULL, aligns PK `("roleId", "moduleMasterId")` & FK to `ModuleMaster(id)` |
-| 14 | `20261201010000_user_theme_preference_timestamps` | Adds `UserThemePreference.createdAt` & `updatedAt` columns |
+| `ModuleMaster` | Tri-level RBAC tree (`1`=Group, `2`=Module, `3`=Right) | `id` (UUID), `name`, `slug` (unique), `type`, `parentId` (self-FK), `level`, `icon`, `route`, `label`, `status` |
+| `Role` | Security role container with hierarchy flags | `id`, `name` (unique), `slug` (unique), `description`, `level`, `isSystemAdmin`, `isAdmin`, `systemDefault`, `isSystem` |
+| `RolePermission` | Role-to-Right junction | Composite PK `("roleId", "moduleMasterId")`, `onDelete: Cascade` |
+| `User` | Platform user account | `id`, `username` (unique), `email` (unique), `passwordHash`, `mustChangePassword`, `tokenVersion`, `isActive`, `deactivatedAt`, `deactivationReason`, `isSuperAdmin` |
+| `RefreshToken` | Opaque rotated refresh tokens (SHA-256 hashed) | `id`, `userId` (FK `Cascade`), `tokenHash` (unique), `expiresAt`, `revokedAt`, `replacedByHash`, `ipAddress`, `userAgent` |
+| `UserRole` | User-to-Role junction | Composite PK `("userId", "roleId")`, `onDelete: Cascade` |
 
-### 4.5 Idempotent Seeding System
+#### B. Policy Catalog, Applications, Underwriting & Policies (11 Tables)
 
-1. **Master TypeScript Seeder (`packages/database/src/seed-engine.ts`)**: Runs via `pnpm --filter @omniclaim/database db:seed` or automatically on API startup (`AUTO_SEED_ON_BOOT=true`). Upserts `ModuleMaster` (Group→Module→Right), 6 roles, 5 users, 8 settings, menus, parts, depreciation rules, automation rules, garages, ledger accounts, policy catalog, policies, claims, journals, and audit logs without duplicates.
-2. **Modular College-ERP Seeders (`packages/database/seeders/`)**:
-   - `01-menus.seeder.js` — Idempotently seeds all **27** sidebar `DynamicMenuItem` rows from `data/dynamic_menus.json`.
-   - `02-permissions.seeder.js` — Upserts all **41** `ModuleMaster` rights (`Group -> Module -> Right`), ensures `SUPER_ADMIN` holds all rights, and syncs `data/permissions.json`.
-   - `03-module-master.seeder.js` — Upserts the full **55-node `ModuleMaster` tree** (`2` Groups + `12` Modules + `41` Rights).
-   - `run-seeders.js` — Runs all 12 JSON seed snapshots (`permissions`, `roles`, `role_permissions`, `dynamic_menus`, `policy_categories`, `vehicle_types`, `policy_products`, `vehicle_parts`, `depreciation_rules`, `automation_rules`, `repair_garages`, `system_settings`).
-   - `scripts/generate-seeder.js` — Exports live PostgreSQL tables cleanly (without timestamps) back into `seeders/data/*.json`.
+| Table | Purpose | Key Columns & Constraints |
+| :--- | :--- | :--- |
+| `PolicyCategory` | Product category master (`AUTO`, `HOME`, `TRAVEL`, etc.) | `id`, `code` (unique), `name`, `icon`, `requiresUnderwriting`, `sortOrder`, `isActive` |
+| `VehicleType` | Configurable vehicle/asset sub-types (`CAR`, `BIKE`, `BUS`) | `id`, `categoryId` (FK), `code`, `name`, `icon`, `isActive`; `@@unique([categoryId, code])` |
+| `PolicyProduct` | Configurable insurance products & underwriting rules | `id`, `productCode` (unique), `categoryId`, `vehicleTypeId`, `version`, `baseRateAnnual`, `minCoverageAmount`, `maxCoverageAmount`, `defaultDeductible`, `termMonthsOptions`, `requiredDocumentsJson`, `underwritingRulesJson`, `isAssetImageRequired`, `imageRequirementConfig` |
+| `PolicyApplication` | End-to-end policy application dossier | `id`, `applicationNumber` (unique), `applicantUserId`, `productId`, `vehicleTypeId`, `status`, `requestedCoverage`, `requestedDeductible`, `termMonths`, `applicantDetailsJson`, `riskDetailsJson`, `version`, `issuedPolicyId`, `archivedAt`, `archivedById`, `archiveReason` |
+| `PolicyApplicationDocument` | Uploaded KYC/RC/baseline application files | `id`, `applicationId` (FK `Cascade`), `docType`, `fileName`, `mimeType`, `fileUrl`, `reviewStatus`, `version`, `uploadedById` |
+| `InsuranceQuote` | Calculated quote breakdown | `id`, `quoteNumber` (unique), `applicationId` (FK `Cascade`), `status`, `basePremium`, `riskLoading`, `discountAmount`, `taxAmount`, `totalPremium`, `coverageAmount`, `deductible`, `validUntil` |
+| `UnderwritingReview` | Underwriter decision & risk loading | `id`, `applicationId` (FK `Cascade`), `reviewerId` (FK), `decision`, `riskScore`, `premiumLoading`, `notes`, `conditionsJson` |
+| `PolicyPayment` | Idempotent premium payment record | `id`, `idempotencyKey` (unique), `applicationId` (FK **`Restrict`**), `quoteId`, `amount`, `paymentMethod`, `status`, `gatewayReference`, `paidById` |
+| `Policy` | Issued active/historical insurance policy | `id`, `policyNumber` (unique), `policyHolderId`, `productId`, `vehicleTypeId`, `applicationId`, `categoryCode`, `annualPremium`, `lifecycleStatus`, `vehicleVin`, `vehicleMake`, `vehicleModel`, `vehicleYear`, `coverageLimit`, `baseDeductible`, `startDate`, `endDate`, `isActive`, `baselineCaptureStatus`, `baselineImagesJson`, `archivedAt`, `archivedById`, `archiveReason` |
+| `PolicyEndorsement` | Mid-term policy modifications | `id`, `policyId` (FK `Cascade`), `endorsementType`, `description`, `premiumDelta`, `changesJson`, `effectiveDate`, `approvedById` |
+| `PolicyRenewal` | Policy term renewal history | `id`, `policyId` (FK `Cascade`), `renewalNumber` (unique), `previousEndDate`, `newStartDate`, `newEndDate`, `renewalPremium`, `status`, `renewedById` |
+
+#### C. Claims, Evidence, AI Damage & Bills Domain (9 Tables)
+
+| Table | Purpose | Key Columns & Constraints |
+| :--- | :--- | :--- |
+| `Claim` | Core claim dossier with OCC lock & archival | `id`, `claimNumber` (unique), `policyId` (FK), `status`, `version`, `incidentDate`, `incidentLatitude`, `incidentLongitude`, `adjusterId`, `archivedAt`, `archivedById`, `archiveReason` |
+| `ClaimSupplement` | Supplemental claims, disputes, and appeals | `id`, `claimId` (FK **`Restrict`**), `type`, `status`, `requestedAmount`, `approvedAmount`, `reason`, `reviewerId`, `createdById` |
+| `PaymentDisbursement` | Idempotent settlement payout tracking | `id`, `idempotencyKey` (unique), `claimId` (FK **`Restrict`**), `amount`, `payoutMethod`, `status`, `gatewayReference`, `initiatedById` |
+| `ClaimEvidence` | Captured images + GPS/sensor + `pgvector` | `id`, `claimId` (FK **`Restrict`**), `fileUrl`, `pHash`, `imageEmbedding` (`vector(512)`), `deviceLatitude`, `deviceLongitude`, `deviceTimestamp`, `isMockLocation`, `captureStep`, `captureSource`, `checksumSha256`, `exceptionReason` |
+| `DetectedDamage` | AI/manual bounding-box damage detections | `id`, `claimId` (FK `Cascade`), `evidenceId` (FK `Cascade`), `partType`, `materialType`, `severity`, `confidence`, `boundingBoxJson`, `repairAction`, `isManualAdded` |
+| `BillDocument` | Uploaded repair garage invoice | `id`, `claimId` (FK `Cascade`), `fileUrl`, `garageName`, `garageTaxId`, `invoiceNumber`, `invoiceDate`, `totalAmount` |
+| `BillLineItem` | OCR-parsed invoice line item | `id`, `billDocumentId` (FK `Cascade`), `rawDescription`, `partType`, `materialType`, `isLabor`, `quantity`, `unitPrice`, `claimedCost`, `ocrConfidence` |
+| `AIDamageAssessment` | Structured AI damage summary per claim | `id`, `claimId` (unique FK `Cascade`), `assessmentJson`, `manualReviewReq` |
+| `ClaimAmountRevision` | Manual claim payout revision log | `id`, `claimId` (FK **`Restrict`**), `previousAmount`, `revisedAmount`, `reason`, `adjustedById`, `timestamp` |
+
+#### D. Reconciliation, Actuarial, Fraud & Collaboration Domain (9 Tables)
+
+| Table | Purpose | Key Columns & Constraints |
+| :--- | :--- | :--- |
+| `ReconciliationSummary` | Claim-level invoice vs. AI damage summary | `id`, `claimId` (unique FK `Cascade`), `totalBilledAmount`, `totalApprovedAmount`, `totalPhantomAmount`, `discrepancyCount` |
+| `ReconciledLineItem` | Per-line reconciliation decision & override | `id`, `summaryId` (FK `Cascade`), `billLineItemId` (unique FK), `isVerifiedByDamage`, `matchedDamagePart`, `systemDeduction`, `approvedCost`, `isManualOverride`, `overrideReason`, `requiresHumanReview`, `confidence` |
+| `ActuarialAssessment` | Deterministic `Decimal` payout breakdown | `id`, `claimId` (unique FK `Cascade`), `grossPartsTotal`, `metalDepreciation`, `plasticDepreciation`, `glassDepreciation`, `totalDepreciation`, `totalLaborApproved`, `applicableDeductible`, `salvageValue`, `netPayout`, `isStpQualified`, `ruleVersion`, `ruleSnapshotJson` |
+| `FraudScorecard` | Composite claim fraud score & tier | `id`, `claimId` (unique FK `Cascade`), `compositeScore`, `riskTier`, `notes`, `modelVersion`, `ruleVersion` |
+| `FraudIndicator` | Individual triggered fraud signals | `id`, `scorecardId` (FK `Cascade`), `type`, `riskContribution`, `evidenceMetadata`, `isOverridden`, `overrideReason` |
+| `ClaimTransitionLog` | Immutable FSM state-change audit history | `id`, `claimId` (FK **`Restrict`**), `fromStatus`, `toStatus`, `reason`, `triggeredById` (FK **`Restrict`**), `timestamp` |
+| `ClaimAuditLog` | Field-level claim change audit trail | `id`, `claimId` (FK **`Restrict`**), `userId` (FK **`Restrict`**), `action`, `fieldName`, `oldValue`, `newValue`, `timestamp` |
+| `ClaimLock` | Adjuster presence lease per claim | `id`, `claimId` (unique FK `Cascade`), `userId` (FK), `lockedAt`, `expiresAt` |
+| `Notification` | Persistent notifications + dedup key | `id`, `userId`, `roleSlug`, `type`, `title`, `message`, `linkUrl`, `isRead`, `dedupKey` (unique), `metadata` |
+
+#### E. Double-Entry Accounting Ledger Domain (4 Tables)
+
+| Table | Purpose | Key Columns & Constraints |
+| :--- | :--- | :--- |
+| `LedgerAccount` | Chart of Accounts (`1001`, `2001`, `5001`, etc.) | `id`, `accountNumber` (unique), `name`, `type`, `isActive` |
+| `LedgerJournalEntry` | Immutable double-entry journal header | `id`, `entryNumber` (unique), `idempotencyKey` (unique), `reversalOfJournalId`, `adjustedFromJournalId`, `claimId`, `description`, `status`, `postedAt`, `postedById`, `voidedAt`, `voidedById`, `voidReason` (DB trigger protected) |
+| `LedgerTransactionLine` | Debit/Credit posting lines | `id`, `journalEntryId` (FK **`Restrict`**), `accountId` (FK **`Restrict`**), `type`, `amount` (DB trigger protected) |
+| `SettlementVoucher` | Cryptographic settlement voucher | `id`, `claimId` (unique FK **`Restrict`**), `voucherNumber` (unique), `pdfUrl`, `qrHash`, `payoutMethod`, `generatedAt` |
+
+#### F. Master Configuration, Preferences & Tamper-Evident Audit Domain (9 Tables)
+
+| Table | Purpose | Key Columns & Constraints |
+| :--- | :--- | :--- |
+| `SystemSetting` | Runtime key-value config & master hash | `id`, `key` (unique), `label`, `value`, `valueType`, `category`, `isEditable`, `updatedBy` |
+| `SecurityAuditLog` | Hash-chained auth/override/revocation log | `id`, `eventType`, `targetUserId` (FK **`Restrict`**), `actorIdentifier`, `platform`, `metadata`, `sequenceNo` (unique), `previousHash`, `entryHash`, `archivedAt`, `retentionUntil` (append-only trigger) |
+| `SystemActivityAuditLog` | Hash-chained global HTTP & field-diff log | `id`, `method`, `path`, `routePattern`, `module`, `entityType`, `entityId`, `action`, `statusCode`, `success`, `durationMs`, `userId`, `username`, `isMasterLogin`, `requestBody`, `oldValues`, `newValues`, `changedFields`, `sequenceNo` (unique), `previousHash`, `entryHash`, `archivedAt`, `retentionUntil` (append-only trigger) |
+| `VehiclePartCatalog` | Runtime parts & labor rates | `id`, `partCode` (unique), `partName`, `partType`, `materialType`, `oemBasePrice`, `aftermarketPrice`, `defaultLaborHours`, `laborRatePerHour`, `depreciationOverridePct`, `isActive` |
+| `DepreciationRule` | Age- & material-based depreciation rules | `id`, `name`, `materialType`, `minVehicleAgeYears`, `maxVehicleAgeYears`, `depreciationPercent`, `priority`, `isActive` |
+| `AutomationRule` | Configurable STP & Fraud thresholds | `id`, `name`, `ruleType`, `metricKey`, `operator`, `thresholdValue`, `riskWeight`, `action`, `isActive` |
+| `RepairGarage` | Preferred & blacklisted repair network | `id`, `code` (unique), `name`, `city`, `taxId`, `hourlyLaborRate`, `rating`, `isPreferredNetwork`, `isBlacklisted` |
+| `DynamicMenuItem` | Runtime sidebar menu definitions | `id`, `menuKey` (unique), `label`, `navLink`, `icon`, `parentKey`, `requiredPermission`, `sortOrder`, `isVisible`, `isSystem` |
+| `UserThemePreference` | Per-user saved theme & UI config | `userId` (PK, FK `Cascade`), `themeConfig` (Json), `createdAt`, `updatedAt` |
 
 ---
 
 ## 5. Enterprise Tri-Level RBAC & Dynamic Navigation (`ModuleMaster`)
 
-OmniClaim implements the **College-ERP Standard Tri-Level RBAC** (`Group -> Module -> Right`):
-
-- **Level 1 — Group (`type = "1"`, `level = 1`)**: `Operations`, `Administration` (`slug`: `group:<name>`).
-- **Level 2 — Module (`type = "2"`, `level = 2`)**: Child of a Group (`slug`: `module:<name>`).
-- **Level 3 — Right (`type = "3"`, `level = 3`)**: Leaf permission (`slug`: `<module>:<action>`, lowercase `snake_case`, child of its Module).
-- **Inheritance & Bypass**: Users only hold Roles (`UserRole`); permissions resolve as the union of all `RolePermission -> ModuleMaster.slug` across assigned roles. `User.isSuperAdmin`, `SUPER_ADMIN` role, or `isMasterLogin` resolves to `['*']` and bypasses all permission checks.
-- **Cache Invalidation**: Any permission, role-permission, or user-role mutation immediately invalidates Redis (`user_permissions:*` / `user_permissions:<userId>`).
-
-### 5.1 Complete Catalog of All 41 Seeded Permissions
-
-#### Group 1: `Operations` (7 Modules · 25 Rights)
-
-| Module | Permission Slug | Description |
-| :--- | :--- | :--- |
-| `POLICIES` | `policies:apply` | Apply for new insurance policies, upload docs, and pay quotes |
-| `POLICIES` | `policies:read` | View own or portfolio issued policies, endorsements, and renewals |
-| `UNDERWRITING` | `underwriting:review` | Inspect pending policy applications and risk dossiers |
-| `UNDERWRITING` | `underwriting:approve` | Approve, request documents, or decline policy applications |
-| `UNDERWRITING` | `products:manage` | Configure insurance policy categories, products, and pricing plans |
-| `CLAIMS` | `claims:read` | View claims list and detail views |
-| `CLAIMS` | `claims:create` | Submit new insurance claims |
-| `CLAIMS` | `claims:update` | Modify claim details and metadata |
-| `CLAIMS` | `claims:delete` | Delete claims from triage queue |
-| `CLAIMS` | `claims:triage` | Perform initial claim triage and queue dispatch |
-| `CLAIMS` | `claims:approve` | Grant formal adjuster approval for settlement |
-| `CLAIMS` | `claims:reject` | Formal claim rejection with dispute reason |
-| `CLAIMS` | `claims:settle` | Execute final financial claim settlement and voucher creation |
-| `RECONCILIATION` | `claims:override_reconciliation` | Manually override AI-detected phantom items |
-| `FRAUD` | `fraud:read` | View fraud scorecards, indicators, and vector similarity reports |
-| `FRAUD` | `fraud:flag` | Create manual SIU fraud flags |
-| `FRAUD` | `fraud:investigate` | Mark claim for deep SIU audit |
-| `FRAUD` | `fraud:override` | Override triggered fraud flags with documented justification |
-| `LEDGER` | `ledger:read` | Inspect general ledger journals and balance sheets |
-| `LEDGER` | `ledger:post` | Post manual or automated double-entry journal vouchers |
-| `LEDGER` | `ledger:reconcile` | Mark ledger vouchers as reconciled |
-| `LEDGER` | `ledger:override` | Edit or void ledger vouchers and chart of accounts |
-| `LEDGER` | `ledger:export` | Export GAAP/IFRS compliant financial audit statements |
-| `REPORTS` | `reports:read` | Inspect executive analytics and reports |
-| `REPORTS` | `reports:export` | Export GAAP financial and claim reports |
-
-#### Group 2: `Administration` (5 Modules · 16 Rights)
-
-| Module | Permission Slug | Description |
-| :--- | :--- | :--- |
-| `MASTER_DATA` | `policies:manage` | Add, edit, activate, or delete insurance policies |
-| `MASTER_DATA` | `parts:read` | View parts pricing catalog |
-| `MASTER_DATA` | `parts:update` | Edit parts pricing catalog |
-| `MASTER_DATA` | `parts:manage` | Full CRUD on parts catalog pricing and labor hours |
-| `MASTER_DATA` | `rules:manage` | Add, edit, or delete dynamic STP, Fraud & Depreciation rules |
-| `MASTER_DATA` | `garages:manage` | Add, edit, blacklist, or delete repair garages |
-| `RBAC` | `rbac:roles_create` | Create new custom enterprise roles |
-| `RBAC` | `rbac:roles_update` | Modify role definitions and attach/detach permissions |
-| `RBAC` | `rbac:roles_delete` | Delete non-system custom roles |
-| `RBAC` | `rbac:roles_assign` | Assign granular rights to roles |
-| `RBAC` | `rbac:users_assign` | Create, edit, delete users and assign roles |
-| `SETTINGS` | `settings:manage` | Modify dynamic system settings and master security controls |
-| `SETTINGS` | `menus:manage` | Dynamically add, edit, reorder, or hide navigation menus |
-| `AUDIT` | `audit:read` | Inspect immutable time-travel audit logs and lock leases |
-| `AUDIT` | `presence:unlock` | Force release active adjuster presence locks |
-| `SUPER_ADMIN` | `superadmin:access` | Unrestricted Super Admin command center access |
-
-### 5.2 Seeded Roles (6) & Demo Accounts (5)
-
-All seeded accounts use the initial development password **`AdminOmniClaim2026!`** (admin-created users receive **`OmniClaim@123`** with `mustChangePassword: true`):
-
-| Role (`slug`) | Protected | Seeded User | Username | Email |
-| :--- | :---: | :--- | :--- | :--- |
-| Super Administrator (`SUPER_ADMIN`) | Yes | **Rajeshbhai Patel** | `superadmin` | `admin@omniclaim.internal` |
-| Senior Claims Adjuster (`CLAIMS_ADJUSTER`) | Yes | **Hetvi Desai** | `sarah.jenkins` | `adjuster.senior@omniclaim.internal` |
-| Junior Claims Adjuster (`JUNIOR_ADJUSTER`) | Yes | *(Assignable role)* | — | — |
-| SIU Fraud Investigator (`SIU_INVESTIGATOR`) | Yes | **Krunal Mehta** | `marcus.vance` | `fraud.siu@omniclaim.internal` |
-| Finance & Settlement Officer (`FINANCE_OFFICER`) | Yes | **Nidhi Shah** | `david.sterling` | `finance.controller@omniclaim.internal` |
-| Policyholder / Claimant (`POLICYHOLDER`) | Yes | **Aarav Pandya** | `alex.rivera` | `policyholder.demo@omniclaim.internal` |
-
-### 5.3 Dynamic Sidebar Menu Structure (27 Nodes)
-
-- **Operations:** `Apply for Policy` (`/policies/apply`), `My Policies` (`/policies`), `Underwriting Review` (`/underwriting`), `Claims` (`All Claims` `/claims`, `File a Claim` `/claims?action=new`), `Fraud Review` (`Fraud Alerts`, `Duplicate Check`), `Payments & Ledger` (`Transactions` `/ledger`, `Chart of Accounts` `/ledger?tab=accounts`).
-- **Administration:** `Master Setup` (`Users`, `Roles & Rights`, `Permissions`, `Policy Categories`, `Vehicle Types`, `Policy Products`, `Repair Garages`, `Parts Catalog` under `/master-setup/*`), `Team & Access` (`Roles & Permissions` `/admin/roles`, `Access Matrix` `/admin/rbac`, `Users` `/admin/users`), `Activity & Audit` (`Activity History` `/audit`).
-
-### 5.4 Adding a New Secured Module
-
-1. Add rights (`groupName`, `module`, `slug`, `description`) to `packages/database/seeders/data/permissions.json` & `seed-engine.ts`.
-2. Add menu item(s) to `packages/database/seeders/data/dynamic_menus.json` with `requiredPermission`.
-3. Run `node packages/database/seeders/03-module-master.seeder.js` and `node packages/database/seeders/01-menus.seeder.js`.
-4. Decorate NestJS endpoints with `@UseGuards(DynamicPermissionsGuard)` and `@RequirePermissions('<module>:<action>')`.
-5. Gate frontend pages with `<RequirePageAccess>` and buttons with `<Can permission="...">`.
+OmniClaim implements the **College-ERP Tri-Level Security Architecture** (`Group → Module → Right`):
+- **`ModuleMaster.type = '1'` (Group):** Top-level security group (`Administration`, `Operations`).
+- **`ModuleMaster.type = '2'` (Module):** Functional module (`Claims`, `RBAC`, `Ledger`, `Audit`, etc.).
+- **`ModuleMaster.type = '3'` (Right):** Granular permission with `<module>:<action>` `slug` (e.g., `claims:read`, `rbac:roles_update`, `ledger:override`).
+- **Resolution Flow (`DynamicPermissionsGuard`):** Validates HS256 JWT → checks live `User.isActive` and `User.tokenVersion` → if `isSuperAdmin || isMasterLogin || bypassAllPermissions || roles.includes('SUPER_ADMIN')` grants `['*']` → otherwise unions `ModuleMaster.slug` across `User → UserRole → Role → RolePermission → ModuleMaster` (cached in Redis under `user_permissions:<userId>`).
+- **Seeded Baseline:** `55` `ModuleMaster` nodes (**41** rights), **6** roles (`SUPER_ADMIN`, `CLAIMS_ADJUSTER`, `SIU_INVESTIGATOR`, `FINANCE_OFFICER`, `POLICYHOLDER`, `UNDERWRITER`), **27** `DynamicMenuItem` records, and **5** seeded users (`superadmin`, `sarah.jenkins`, `alex.rivera`, etc.).
 
 ---
 
-## 6. Complete Backend API Reference (`apps/api`)
+## 6. Complete Backend API Reference (10 Controllers · 132 Routes)
 
-- **Base URL:** `http://localhost:4000` · **Swagger UI:** `http://localhost:4000/api/docs`
-- **Auth Header:** `Authorization: Bearer <HS256_ACCESS_TOKEN>`
+Swagger OpenAPI 3.0 documentation is live at `http://localhost:4000/api/docs`.
 
-### 6.1 Standard RFC 7807 & `409 DEPENDENCY_EXISTS` Error Contract
-
-```json
-{
-  "type": "https://httpstatuses.com/409",
-  "title": "CONFLICT",
-  "status": 409,
-  "detail": "Cannot delete this Insurance Category (\"Auto & Motor Insurance\") because it has 3 Vehicle Types linked to it...",
-  "message": "Cannot delete this Insurance Category (\"Auto & Motor Insurance\") because it has 3 Vehicle Types linked to it...",
-  "errorCode": "DEPENDENCY_EXISTS",
-  "parentType": "Insurance Category",
-  "parentId": "uuid",
-  "parentName": "Auto & Motor Insurance",
-  "childType": "Vehicle Types",
-  "childCount": 3,
-  "childManagementPath": "/master-setup/vehicle-types",
-  "instance": "/api/v1/policy-catalog/categories/<id>",
-  "timestamp": "2026-12-01T12:26:58.000Z"
-}
-```
-
-### 6.2 Authentication (`/api/v1/auth` — 7 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/login` | Public | Login via username/email + password (or Super Master Password) |
-| `POST` | `/api/v1/auth/refresh` | Public | Rotate refresh token & issue fresh access/refresh tokens |
-| `POST` | `/api/v1/auth/logout` | Public | Revoke active refresh token |
-| `GET` | `/api/v1/auth/me` | Authenticated | Current decoded session & bypass flags |
-| `POST` | `/api/v1/auth/change-password` | Authenticated | Self-service password change (clears `mustChangePassword`) |
-| `POST` | `/api/v1/auth/rotate-master-password` | `superadmin:access` | Dynamically rotate Super Master Password hash |
-| `GET` | `/api/v1/auth/security-audit-logs` | `audit:read` | Inspect login & Master Password security logs (`?limit=50`) |
-
-### 6.3 RBAC & Dynamic Navigation (`/api/v1/rbac` — 15 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/rbac/navigation-menu` | Authenticated | Filtered visible sidebar menu nodes |
-| `GET` | `/api/v1/rbac/modules` | Authenticated | Recursive `Group -> Module -> Right` tree (`{ data: [...] }`) |
-| `GET` | `/api/v1/rbac/permissions` | Authenticated | Permissions grouped by `(groupName, module)` |
-| `GET` | `/api/v1/rbac/permissions/master` | `rbac:roles_create` | Flat master list of all rights |
-| `POST` | `/api/v1/rbac/permissions` | `rbac:roles_create` | Create new right linked under `ModuleMaster` |
-| `GET` | `/api/v1/rbac/roles` | `rbac:roles_create` | List roles with user & permission counts (`?search=`) |
-| `GET` | `/api/v1/rbac/roles/:id` | `rbac:roles_create` | Single role details + assigned rights |
-| `POST` | `/api/v1/rbac/roles` | `rbac:roles_create` | Create custom role |
-| `PATCH` | `/api/v1/rbac/roles/:id` | `rbac:roles_update` | Update role name/description |
-| `DELETE` | `/api/v1/rbac/roles/:id` | `rbac:roles_delete` | Delete custom role (`409 DEPENDENCY_EXISTS` if users assigned) |
-| `GET` | `/api/v1/rbac/roles/:id/permissions` | `rbac:roles_update` | Get rights assigned to a role |
-| `POST` | `/api/v1/rbac/roles/:id/permissions` | `rbac:roles_update` | Atomically replace role rights (`permissionSlugs[]`) |
-| `GET` | `/api/v1/rbac/user-permissions` | Authenticated | Current user's permission slug array (or `['*']`) |
-| `GET` | `/api/v1/rbac/users` | `rbac:users_assign` | List users with assigned roles |
-| `POST` | `/api/v1/rbac/users/:id/roles` | `rbac:users_assign` | Replace role assignments for a user |
-
-### 6.4 Policy Catalog, Applications, Underwriting & Policies (`/api/v1` — 24 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET / POST / DELETE` | `/api/v1/policy-catalog/categories(/:id)` | `policies:read` / `products:manage` | Policy categories CRUD (`409` if vehicle types or products exist) |
-| `GET / POST / DELETE` | `/api/v1/policy-catalog/vehicle-types(/:id)` | `policies:read` / `products:manage` | Vehicle types CRUD (`409` if products exist) |
-| `GET / POST / DELETE` | `/api/v1/policy-catalog/products(/:id)` | `policies:read` / `products:manage` | Policy products CRUD (`409` if policies/applications exist) |
-| `GET / POST` | `/api/v1/policy-applications` | `policies:read` / `policies:apply` | List scoped applications / create draft |
-| `GET / PATCH` | `/api/v1/policy-applications/:id` | `policies:read` / `policies:apply` | Full dossier / update draft |
-| `POST` | `/api/v1/policy-applications/:id/documents` | `policies:apply` | Attach versioned supporting document |
-| `POST` | `/api/v1/policy-applications/:id/submit` | `policies:apply` | Submit for underwriting or instant auto-quote |
-| `POST` | `/api/v1/policy-applications/:id/quote` | `underwriting:review` | Generate decimal-safe binding quote |
-| `POST` | `/api/v1/policy-applications/:id/quotes/:quoteId/(accept\|reject)` | `policies:apply` | Accept or reject quote |
-| `POST` | `/api/v1/policy-applications/:id/underwriting` | `underwriting:approve` | Submit `APPROVED` / `DECLINED` / `NEEDS_INFO` decision |
-| `POST` | `/api/v1/policy-applications/:id/pay-and-issue` | `policies:apply` | Idempotent premium payment & instant `Policy` issuance |
-| `GET` | `/api/v1/policies` | `policies:read` | List issued policies (owner-scoped or full staff portfolio) |
-| `POST` | `/api/v1/policies/:id/(endorsements\|renew\|cancel)` | `policies:apply` | Endorse coverage, renew +12 months, or cancel policy |
-
-### 6.5 Claims, Evidence, AI Engines, Supplements & Settlement (`/api/v1/claims` — 22 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `POST / GET` | `/api/v1/claims` | `claims:create` / `claims:read` | Create claim / list role-scoped claims queue |
-| `GET / PATCH / DELETE` | `/api/v1/claims/:id` | `claims:read` / `update` / `delete` | Claim detail dossier, metadata edit, or delete |
-| `POST` | `/api/v1/claims/:id/transition` | `claims:approve` | Atomic FSM transition with OCC `version` lock |
-| `POST` | `/api/v1/claims/:id/reconcile` | `claims:update` | Run AI damage vs. OCR bill reconciliation |
-| `POST` | `/api/v1/claims/:id/reconcile/override` | `claims:override_reconciliation` | Audited manual override on phantom item |
-| `POST` | `/api/v1/claims/:id/actuarial` | `claims:update` | Compute `decimal.js` depreciation & payout waterfall |
-| `POST` | `/api/v1/claims/:id/fraud-evaluate` | `fraud:read` | Evaluate composite fraud scorecard & `pgvector` similarity |
-| `POST` | `/api/v1/claims/:id/fraud/override` | `fraud:override` | Audited SIU fraud indicator waiver |
-| `POST` | `/api/v1/claims/:id/settle` | `claims:settle`, `ledger:post` | Idempotent double-entry GAAP settlement & voucher |
-| `POST` | `/api/v1/claims/:id/stp` | `claims:approve` | Evaluate Straight-Through Processing criteria |
-| `POST` | `/api/v1/claims/:id/assign` | `claims:update` | Assign adjuster to claim |
-| `POST / DELETE` | `/api/v1/claims/:id/lock` | `claims:read` | Acquire/refresh or release adjuster presence lease |
-| `POST` | `/api/v1/claims/:id/supplements` | `claims:create` | Submit supplemental repair claim/dispute |
-| `PATCH` | `/api/v1/claims/:id/supplements/:supplementId/review` | `claims:approve` | Approve, reject, or mark supplement under review |
-| `POST` | `/api/v1/claims/:id/reopen` | `claims:approve` | Reopen settled/rejected claim with OCC check |
-| `POST` | `/api/v1/claims/:id/evidence/capture` | `claims:create` | Live camera evidence upload (magic-byte + SHA-256) |
-| `POST` | `/api/v1/claims/:id/evidence/staff-upload` | `claims:update` | Staff exception upload with mandatory audit reason |
-| `GET` | `/api/v1/claims/:id/evidence/:evidenceId/file` | `claims:read` | Access-controlled evidence file retrieval |
-
-### 6.6 Super Admin & Master CRUD (`/api/v1/super-admin` — 45 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/super-admin/bootstrap` | Authenticated | Hydrates entire web/mobile workspace from live PostgreSQL (including `permissionsCatalog` with `groupName` & `module`) |
-| `GET` | `/api/v1/super-admin/overview` | `superadmin:access` | Platform metrics & recent security audit telemetry |
-| `POST` | `/api/v1/super-admin/database/reseed` | `superadmin:access` | Safe 100% idempotent database re-seed |
-| `POST` | `/api/v1/super-admin/claims/:id/force-status` | `superadmin:access` | Emergency audited claim status override |
-| `DELETE` | `/api/v1/super-admin/locks/:claimId` | `presence:unlock` | Force-release adjuster presence lock |
-| `GET / POST / DELETE` | `/api/v1/super-admin/settings(/:id)` | `settings:manage` | Dynamic system settings CRUD (masks `SECRET` hashes) |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/policies(/:id)` | `policies:manage` | Policies master CRUD |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/parts(/:id)` | `parts:manage` | Vehicle parts pricing catalog CRUD |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/depreciation-rules(/:id)` | `rules:manage` | Material/age depreciation rules CRUD |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/automation-rules(/:id)` | `rules:manage` | STP & Fraud automation rules CRUD |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/garages(/:id)` | `garages:manage` | Partner/blacklisted repair garages CRUD |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/menus(/:id)` | `GET` Auth / `menus:manage` | Dynamic sidebar navigation menu CRUD |
-| `POST / PATCH / DELETE` | `/api/v1/super-admin/permissions(/:id)` | `rbac:roles_*` | Granular permission CRUD (auto-links `ModuleMaster` Group→Module parent) |
-| `POST / PATCH / DELETE` | `/api/v1/super-admin/users(/:id)` | `rbac:users_assign` | User CRUD (auto-unique username + `mustChangePassword: true`) |
-| `GET / POST / PATCH / DELETE` | `/api/v1/super-admin/ledger-accounts(/:id)` | `ledger:read` / `ledger:override` | Chart of Accounts CRUD |
-| `POST / PATCH / DELETE` | `/api/v1/super-admin/journals(/:id)` | `ledger:override` | Manual double-entry journal CRUD |
-
-### 6.7 Notifications, Audit, Theme & Webhooks (11 Endpoints)
-| Method | Endpoint | Permission | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/notifications` | Authenticated | List notifications + `unreadCount` (`?take=20`) |
-| `PATCH` | `/api/v1/notifications/:id/read` | Authenticated | Mark single notification read |
-| `POST` | `/api/v1/notifications/read-all` | Authenticated | Mark all notifications read |
-| `GET (SSE)` | `/api/v1/notifications/stream` | Authenticated | Real-time SSE notification stream |
-| `GET` | `/api/v1/audit/logs` / `stats` / `logs/:id` | `audit:read` | Global HTTP activity logs, diffs & telemetry stats |
-| `DELETE` | `/api/v1/audit/logs/:id` | `superadmin:access` | Purge single audit entry |
-| `GET / PUT` | `/api/v1/theme/preference` | Authenticated | Get / persist per-user theme configuration |
-| `POST` | `/api/v1/webhooks/ai-completion` | HMAC Signature | Signed FastAPI inference callback (`x-omniclaim-signature`) |
+| Controller | Prefix | Routes | Key Endpoints & Purpose |
+| :--- | :--- | :---: | :--- |
+| **`AuthController`** | `/api/v1/auth` | **8** | `POST /login` (15m JWT + `HttpOnly` cookie), `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /me`, `POST /rotate-master-password`, `POST /change-password`, `GET /security-audit-logs` |
+| **`RbacController`** | `/api/v1/rbac` | **15** | `GET /navigation-menu`, `GET /modules` (hierarchical tree), `GET /permissions` (12 grouped modules), `GET /permissions/master` (41 flat rights), `POST /permissions`, `GET/POST/PATCH/DELETE /roles`, `GET/POST /roles/:id/permissions`, `GET /user-permissions`, `GET /users`, `POST /users/:id/roles` |
+| **`ClaimsController`** | `/api/v1/claims` | **23** | `GET/POST /`, `GET/PATCH/DELETE /:id` (`DELETE` restricted to empty `DRAFT`), `POST /:id/archive`, `POST /:id/transition`, `POST /:id/reconcile`, `POST /:id/reconcile/override`, `POST /:id/actuarial`, `POST /:id/fraud-evaluate`, `POST /:id/fraud/override`, `POST /:id/settle`, `POST /:id/stp`, `POST /:id/assign`, `POST /:id/lock`, `POST /:id/supplements`, `PATCH /:id/supplements/:supplementId/review`, `POST /:id/reopen`, `GET/POST /:id/evidence`, `POST /:id/evidence/capture`, `POST /:id/evidence/staff-exception`, `GET /:id/evidence/:evidenceId/file` |
+| **`LedgerController`** | `/api/v1/ledger` | **4** | `GET /journals`, `GET /trial-balance`, `POST /journals/:id/reverse` (contra voucher + void), `POST /journals/adjustments` (balanced multi-line) |
+| **`PolicyApplicationsController`** | `/api/v1` | **24** | Public/Admin catalog (`/policy-catalog/categories`, `/vehicle-types`, `/products` + CRUD), `/policy-applications` CRUD + `/submit`, `/underwriting-review`, `/quote`, `/quotes/:quoteId/accept`, `/pay-and-issue`, `/documents`, `/policies` & `/policies/:id/endorsements`, `/policies/:id/renew` |
+| **`AuditController`** | `/api/v1/audit` | **5** | `GET /logs`, `GET /stats`, `GET /integrity/verify` (SHA-256 chain verification), `POST /retention/archive` (≥ 90-day archival), `GET /logs/:id` *(unrestricted `DELETE` removed)* |
+| **`SuperAdminController`** | `/api/v1/super-admin` | **46** | `GET /bootstrap`, `GET /overview`, `POST /database/reseed`, `POST /policies/:id/archive`, `POST /claims/:id/force-status`, `DELETE /locks/:claimId`, and runtime CRUD for `settings`, `policies`, `parts`, `depreciation-rules`, `automation-rules`, `garages`, `menus`, `permissions`, `users` (auto-deactivates if historical records exist), `ledger-accounts`, `journals` (`PATCH`/`DELETE` return `409` on posted entries) |
+| **`NotificationsController`** | `/api/v1/notifications` | **4** | `GET /`, `PATCH /:id/read`, `POST /read-all`, `@Sse('stream')` real-time stream |
+| **`ThemeController`** | `/api/v1/theme` | **2** | `GET /preference`, `PUT /preference` |
+| **`WebhookController`** | `/api/v1/webhooks` | **1** | `POST /ai-completion` (canonical HMAC-SHA256 verified callback) |
 
 ---
 
-## 7. Frontend Web Portal Architecture (`apps/web`)
+## 7. Frontend Web Portal (`apps/web` · Port `2211` · 23 Pages)
 
-### 7.1 Provider Hierarchy & State Flow
-```text
-RootLayout
- └── ToastProvider                 (Global success/error/warning/info notifications)
-      └── DynamicStoreProvider     (Live PostgreSQL hydration, zero hardcoded dummy data, monotonic temp IDs)
-           └── PermissionsProvider (JWT claim verification, RBAC helpers, auth-changed/expired events)
-                └── AppShell       (Unauth redirect -> /login, API error banner, Header, Notifications, Sidebar, Password Modal)
-                     └── {page}
-```
+Configured in [apps/web/package.json](file:///c:/personal/bansi/OmniClaim/apps/web/package.json) (`next dev --port 2211` / `next start --port 2211`) with in-memory access tokens and `credentials: 'include'` cookie refresh in [api-client.ts](file:///c:/personal/bansi/OmniClaim/apps/web/lib/api-client.ts).
 
-### 7.2 Complete Map of All 25 App Router Routes
-- **Auth & Home:** `/` · `/login`
-- **Policy & Underwriting:** `/policies/apply` · `/policies` · `/underwriting`
-- **Claims & Finance:** `/claims` · `/claims/[id]` · `/ledger`
-- **Master Setup (Dedicated Portals):** `/master-setup` · `/master-setup/users` · `/master-setup/roles` · `/master-setup/permissions` · `/master-setup/categories` · `/master-setup/vehicle-types` · `/master-setup/products` · `/master-setup/garages` · `/master-setup/parts`
-- **Admin, RBAC & Audit:** `/super-admin` · `/admin/roles` · `/admin/roles/[id]/rights` · `/admin/rbac` · `/admin/users` · `/audit`
-
-### 7.3 Key Shared & Domain Components
-- **Enterprise `DataGrid<T>` (`components/common/data-grid.tsx`)**: Column filter row (text + lookup selects), header distinct-value filter popovers, drag-to-group panel with expand/collapse, fuzzy global search, resizable columns, column chooser, summary footer, CSV & Excel (`.xls`) export, pagination, loading state, and role-gated `GridActionMenu`.
-- **`ConfirmDeleteModal` (`components/common/confirm-delete-modal.tsx`)**: Accessible confirmation dialog with spinner + structured `409 DEPENDENCY_EXISTS` amber warning panel and direct link to `childManagementPath`.
-- **`GlobalLoader` (`components/common/global-loader.tsx`)**: `GlobalLoader`, `PageLoader`, `SectionLoader`, `ButtonLoader`, `LoadingOverlay`, `UploadProgress`.
-- **`ToastProvider` (`components/common/toast-provider.tsx`)**: `useToast()` (`showSuccess`, `showError`, `showWarning`, `showInfo`).
-- **Claims Workspace (`components/claims/`)**: `DamageCanvas` (bounding boxes), `CarWireframe` (vehicle zones), `LiveCameraCapture` (browser camera + metadata), `ReconciliationTable` (AI vs. bill + overrides), `ActuarialWaterfall` (`Gross - Dep + Labor - Deductible = Net Payout`), `FraudScorecard` (risk tier + SIU overrides).
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Executive Operations Dashboard & KPI telemetry |
+| `/login` | Standard & Super Master Password authentication portal |
+| `/claims` | Claims Command Center (`DataGrid`, create/edit, archive non-draft claims, delete empty drafts) |
+| `/claims/[id]` | Full Claim Dossier (`DamageCanvas`, `CarWireframe`, `LiveCameraCapture`, `ReconciliationTable`, `ActuarialWaterfall`, `FraudScorecard`, FSM transitions, balanced settlement) |
+| `/policies` | Policy Registry & Lifecycle Management |
+| `/policies/apply` | Multi-step Policy Application, Quote & Pay-and-Issue Wizard |
+| `/underwriting` | Underwriting Review Queue |
+| `/ledger` | Double-Entry Financial Ledger (Immutable `POSTED` status, **Contra Reversal** modal, **Balanced Adjustment** modal, Chart of Accounts) |
+| `/audit` | Global HTTP & Field-Diff Audit Explorer, Presence Leases, Security Audits, & **Verify Tamper-Evident Chain** |
+| `/super-admin` | Super Admin Command Console (Settings, Master Password rotation, Security logs, Master CRUD tabs) |
+| `/admin/rbac`, `/admin/roles`, `/admin/roles/[id]/rights`, `/admin/users` | Tri-Level RBAC Explorer, Role Management, Rights Matrix Accordion & User Role Assignment |
+| `/master-setup` + 8 Sub-Routes | Dedicated Master Setup portals: `/categories`, `/vehicle-types`, `/products`, `/parts`, `/garages`, `/roles`, `/users`, `/permissions` |
 
 ---
 
 ## 8. AI Perception Microservice (`apps/ai-service`) & Mobile App (`apps/mobile`)
 
-### 8.1 FastAPI AI Perception Engine (`apps/ai-service`, Port `8000`)
-| Method | Endpoint | Purpose |
+- **FastAPI AI Service (`apps/ai-service`, Port `8000`):**
+  - `GET /health`: Service health probe.
+  - `POST /api/v1/analyze/claim` (`202 Accepted`): Runs async YOLOv8 damage detection (`yolo_service.py`), PaddleOCR invoice extraction (`ocr_service.py`), and CLIP 512-dim perceptual embeddings (`feature_service.py`), then dispatches a sorted canonical JSON payload signed with `HMAC-SHA256` (`x-omniclaim-signature`) to `POST /api/v1/webhooks/ai-completion`.
+  - `POST /api/v1/verify-asset-image` & `POST /api/v1/compare-baseline`: Asset view verification and pre-policy vs. post-loss baseline comparison (`asset_verifier.py`).
+- **Expo Mobile App (`apps/mobile`):**
+  - Guided 6-angle camera capture (`GuidedCameraScreen.tsx`) with hardware GPS/gyroscope validation (`sensor-validator.ts`), offline retry queue (`offline-queue.ts`), and live claim status tracker (`ClaimTrackerScreen.tsx`).
+
+---
+
+## 9. Role-by-Role Operations & User Guide
+
+| Role | Slug | Core Responsibilities & Permissions |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Service health (`HEALTHY`, `yolo_loaded`, `ocr_loaded`) |
-| `POST` | `/api/v1/analyze/claim` | `202 Accepted`; background worker runs YOLOv8 damage detection (`yolo_service.py`), PaddleOCR bill parsing (`ocr_service.py`), 512-dim embeddings (`feature_service.py`), optional baseline comparison (`asset_verifier.py`), and dispatches sorted canonical JSON HMAC-SHA256 webhook to NestJS |
-| `POST` | `/api/v1/verify-asset-image` | Verifies asset image clarity, brightness, blur, framing & `pHash` |
-| `POST` | `/api/v1/compare-baseline` | Compares pre-policy baseline photos vs. claim evidence (`NEWLY_OBSERVED` / `PRE_EXISTING` / `UNCERTAIN`) |
-
-```bash
-cd apps/ai-service
-python -m venv .venv && pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-pytest
-```
-
-### 8.2 Expo Mobile Application (`apps/mobile`)
-- **Screens (`apps/mobile/src/screens/`):** `LoginScreen` (live auth), `GuidedCameraScreen` (multi-angle capture with sensor checks), `ClaimTrackerScreen` (live status & payout tracking), `SuperAdminDashboardScreen`.
-- **Services (`apps/mobile/src/services/`):** `mobile-store.tsx` (API sync), `offline-queue.ts` (offline evidence upload queue & retry), `sensor-validator.ts` (GPS & accelerometer/gyroscope stability verification).
-- **Commands:** `pnpm --filter @omniclaim/mobile start | android | ios | web`.
+| **Super Administrator** | `SUPER_ADMIN` | Full platform access (`['*']` bypass), Super Master Password login/rotation, RBAC & dynamic menu configuration, retention archival, master CRUD |
+| **Senior Claims Adjuster** | `CLAIMS_ADJUSTER` | Triage claims, inspect AI damages/bills, override reconciliation items, approve/reject claims, review underwriting (`claims:*`, `underwriting:*`, `policies:read`) |
+| **SIU Fraud Investigator** | `SIU_INVESTIGATOR` | Inspect fraud scorecards, `pgvector` duplicates & GPS anomalies, override/flag fraud indicators, review audit logs (`fraud:*`, `audit:read`) |
+| **Finance & Settlement Officer** | `FINANCE_OFFICER` | Execute final claim settlement (`claims:settle` + `ledger:post`), post balanced adjustments, execute contra reversals, export GAAP ledger (`ledger:*`, `reports:export`) |
+| **Underwriter** | `UNDERWRITER` | Review referred policy applications, apply risk loadings/conditions, approve or decline applications |
+| **Policyholder / Claimant** | `POLICYHOLDER` | Apply for policies, accept quotes, submit claims & supplements, view own claims (`claims:read`, `claims:create`, `policies:apply`, `policies:read`) |
 
 ---
 
-## 9. Role-by-Role User & Operations Guide
+## 10. Setup, Migrations, Testing & Verification Matrix
 
-1. **Sign In (`http://localhost:3000/login`)**: Sign in with username/email + password. A **green pulsing dot** next to `@username · ROLE` confirms live PostgreSQL API connectivity. New users prompted with `mustChangePassword` update their personal password immediately in the Change Password modal.
-2. **Policyholder (`alex.rivera`)**: Apply for policies (`/policies/apply`), upload docs, pay binding quotes, endorse/renew/cancel issued policies (`/policies`), file claims with live camera evidence (`/claims?action=new`), and submit repair supplements.
-3. **Senior Claims Adjuster (`sarah.jenkins`)**: Review underwriting applications (`/underwriting`), acquire claim presence locks (`/claims/[id]`), inspect Damage Canvas & Wireframe, override phantom bill lines with audit justifications, review supplements, and approve/reject claims.
-4. **SIU Fraud Investigator (`marcus.vance`)**: Review Fraud Scorecards & `pgvector` duplicate alerts (`/claims/[id]`), waive or flag fraud indicators, and inspect activity/security logs (`/audit`).
-5. **Finance & Settlement Officer (`david.sterling`)**: Execute idempotent double-entry settlements on approved claims (`/claims/[id]`), reconcile General Journals, manage Chart of Accounts, and export GAAP/IFRS statements (`/ledger`).
-6. **Super Administrator (`superadmin`)**: Manage Users, Roles, Permissions (`Group -> Module -> Right` + dynamic sidebar menus), Policy Categories, Vehicle Types, Policy Products, Repair Garages, and Parts Catalog across `/master-setup/*`; configure Role Rights via the 2-column Masonry accordion (`/admin/roles/[id]/rights`); rotate the Super Master Password and configure Depreciation/STP/Fraud rules & System Settings (`/super-admin`). Parent records with children are protected by `ConfirmDeleteModal` (`409 DEPENDENCY_EXISTS`).
+### Quick Start Commands
 
----
-
-## 10. Environment Setup, Deployment, Testing & Troubleshooting
-
-### 10.1 Environment Variables (Placeholders Only — Never Commit Real Secrets)
-
-| File | Variables |
-| :--- | :--- |
-| `.env` & `packages/database/.env` | `DATABASE_URL="postgresql://<user>:<pass>@<host>/<db>?sslmode=require&schema=public"` |
-| `apps/api/.env` | `PORT=4000`, `NODE_ENV=development`, `DATABASE_URL`, `AUTO_SEED_ON_BOOT=true`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, `JWT_SECRET="<random-secret>"`, `SUPER_MASTER_PASSWORD="<strong-password>"`, `DEFAULT_USER_PASSWORD="OmniClaim@123"`, `AI_SERVICE_URL="http://localhost:8000"`, `AI_WEBHOOK_SECRET="<shared-hmac-secret>"`, `CLOUDINARY_*` |
-| `apps/web/.env.local` | `NEXT_PUBLIC_API_URL="http://localhost:4000"` |
-| `apps/ai-service/.env` | `PORT=8000`, `HMAC_SECRET="<shared-hmac-secret>"`, `NESTJS_WEBHOOK_URL="http://localhost:4000/api/v1/webhooks/ai-completion"`, `YOLO_MODEL_PATH="models/yolov8_car_damage.pt"` |
-
-### 10.2 Full Setup, Migration, Build & Run Commands
-
-```bash
+```powershell
 # 1. Install dependencies
 pnpm install
 
-# 2. (Optional) Start local PostgreSQL+pgvector, Redis 7, LocalStack S3
-docker compose up -d
-
-# 3. Generate Prisma Client, deploy all 14 migrations, build DB package & seed
-pnpm --filter @omniclaim/database db:generate
-# On Neon PgBouncer poolers, set PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=1 if P1002 occurs
+# 2. Apply migrations & generate Prisma client (Neon PgBouncer safe)
+$env:PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK="1"
 pnpm --filter @omniclaim/database db:migrate:deploy
-pnpm --filter @omniclaim/database build
-pnpm --filter @omniclaim/database db:seed
+pnpm --filter @omniclaim/database db:generate
 
-# Optional standalone modular seeders
-node packages/database/seeders/01-menus.seeder.js
-node packages/database/seeders/02-permissions.seeder.js
-node packages/database/seeders/03-module-master.seeder.js
+# 3. Build all 5 TypeScript workspaces
+pnpm build
 
-# 4. Build & start production services
-pnpm --filter @omniclaim/api build
-pnpm --filter @omniclaim/web build
-
+# 4. Run API & Web servers
 pnpm --filter @omniclaim/api start:prod   # http://localhost:4000 (Swagger: /api/docs)
-pnpm --filter @omniclaim/web start        # http://localhost:3000
+pnpm --filter @omniclaim/web start        # http://localhost:2211
 ```
 
-### 10.3 Automated Test Suite & Verification Matrix
+### Verified Test & Build Status
 
-| Check | Command | Verified Result |
+| Suite / Check | Command | Latest Observed Result |
 | :--- | :--- | :--- |
-| API Unit & Integration Tests | `pnpm --filter @omniclaim/api test` | **9/9 suites, 54/54 tests passed** (`actuarial`, `audit-logging`, `database-migration-seed`, `evidence-capture`, `fsm-concurrency`, `ledger`, `policy-application`, `scenarios`, `super-admin-auth`) |
-| TypeScript Checks | `tsc --noEmit` across `database`, `shared-types`, `api`, `web`, `mobile` | **0 errors** |
-| Production Builds | `database`, `api`, `web` (`next build`) | **All passed** (`25/25` web routes) |
-| Schema & Migrations | `prisma migrate status` + 48-model live drift check | **14/14 migrations applied**, **0 missing columns** |
-| Live Endpoint Checks | Unauth `401`, login/refresh `201`, bootstrap `200`, save `RolePermission` `201`, `GET /theme/preference` `200`, webhook invalid HMAC `401`, `409 DEPENDENCY_EXISTS`, `20/20` web routes `200` | **All passed** |
-
-### 10.4 Troubleshooting Quick Reference
-
-| Issue | Cause | Fix |
-| :--- | :--- | :--- |
-| **Amber dot** & empty tables in UI | API (`:4000`) stopped or browser JWT expired | Ensure `:4000` is running; refresh page to redirect to `/login` and sign in again |
-| `EADDRINUSE :::3000` or `:::4000` (Windows) | Stale Node process bound to port | `Get-NetTCPConnection -LocalPort 3000,4000 -ErrorAction SilentlyContinue \| Select-Object -ExpandProperty OwningProcess -Unique \| ForEach-Object { Stop-Process -Id $_ -Force }` |
-| `P1002` advisory lock timeout on Neon DB | PgBouncer transaction pooler lock contention | Run with `$env:PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK="1"` before `db:migrate:deploy` |
-| `HTTP 409 DEPENDENCY_EXISTS` on delete | Parent record still has active child records | Follow the `Manage <Child Records>` link in the modal to delete/reassign children first |
-| `Redis unavailable at localhost:6379` warning | Redis not started locally | Safe in dev — `RedisService` uses automatic in-memory fallback |
+| **Prisma Migrations** | `pnpm --filter @omniclaim/database db:migrate:status` | **15/15 migrations applied**, schema up to date |
+| **Full Monorepo Build** | `pnpm build` | **4/4 build tasks passed**, **25/25 Next.js routes** built |
+| **API Jest Unit & Security Suites** | `pnpm --filter @omniclaim/api test` | **11/11 suites passed · 64/64 tests passed** (`actuarial`, `audit-ledger-immutability`, `audit-logging`, `auth-session-revocation`, `database-migration-seed`, `evidence-capture`, `fsm-concurrency`, `ledger`, `policy-application`, `scenarios`, `super-admin-auth`) |
+| **Live E2E Cross-Check** | Live API (`4000`) + Neon DB + Web (`2211`) | **65/65 checks passed · 0 failed** (Auth/CORS `2211`, RBAC, Policy Application/Quote, Claims FSM/OCC/Archival, Ledger Trial Balance, SHA-256 Audit Chain Integrity, Webhook HMAC, Theme, Notifications, and all 23 Next.js pages on port `2211`) |

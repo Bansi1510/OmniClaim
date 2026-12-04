@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { GlobalHttpExceptionFilter } from './common/filters/global-exception.filter';
 
@@ -19,7 +20,7 @@ function buildAllowedOrigins(): string[] {
     return [];
   }
 
-  return ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:8081'];
+  return ['http://localhost:2211', 'http://127.0.0.1:2211', 'http://localhost:8081'];
 }
 
 async function bootstrap() {
@@ -51,6 +52,22 @@ async function bootstrap() {
 
   app.useBodyParser('json', { limit: '15mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '15mb' });
+
+  // Enterprise security headers & request correlation ID
+  app.use((req: any, res: any, next: () => void) => {
+    const reqId = (req.headers?.['x-request-id'] as string) || crypto.randomUUID();
+    req.requestId = reqId;
+    res.setHeader('x-request-id', reqId);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-XSS-Protection', '0');
+    res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   // Global exception filter for RFC 7807 Problem Details
   app.useGlobalFilters(new GlobalHttpExceptionFilter());

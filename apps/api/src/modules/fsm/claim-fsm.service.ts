@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClaimStatus, Prisma } from '@omniclaim/database';
+import { ErrorCode, getErrorMessage } from '@omniclaim/shared-types';
 
 @Injectable()
 export class ClaimFsmService {
@@ -79,11 +80,15 @@ export class ClaimFsmService {
       // 1. Fetch current status & version
       const claim = await tx.claim.findUnique({
         where: { id: claimId },
-        select: { id: true, status: true, version: true, claimNumber: true },
+        select: { id: true, status: true, version: true, claimNumber: true, archivedAt: true },
       });
 
       if (!claim) {
         throw new BadRequestException(`Claim with ID ${claimId} does not exist.`);
+      }
+
+      if (claim.archivedAt) {
+        throw new ConflictException(getErrorMessage(ErrorCode.ARCHIVED_RECORD, claim.claimNumber));
       }
 
       // 2. Validate FSM Legal Transition

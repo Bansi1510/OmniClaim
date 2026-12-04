@@ -22,6 +22,7 @@ import {
   DynamicLedgerAccount,
 } from '@/hooks/use-dynamic-store';
 import { useToast } from '@/components/common/toast-provider';
+import { SuccessMessage, ConfirmMessage } from '@omniclaim/shared-types';
 
 export default function FinancialLedgerPage() {
   const {
@@ -121,7 +122,7 @@ export default function FinancialLedgerPage() {
     setSubmittingAdjustment(false);
 
     if (res.ok) {
-      showSuccess('Balanced double-entry adjustment posted cleanly.');
+      showSuccess(SuccessMessage.JOURNAL_POSTED);
       setShowAdjustmentModal(false);
     } else {
       showError(res.error || 'Failed to post balanced adjustment entry.');
@@ -147,9 +148,7 @@ export default function FinancialLedgerPage() {
     );
     setSubmittingReversal(false);
     if (res.ok) {
-      showSuccess(
-        `Journal ${reversingEntry.voucherNumber} voided and equal-and-opposite contra reversal posted.`,
-      );
+      showSuccess(`${reversingEntry.voucherNumber}: ${SuccessMessage.JOURNAL_REVERSED}`);
       setReversingEntry(null);
     } else {
       showError(res.error || 'Failed to reverse posted journal entry.');
@@ -657,9 +656,7 @@ export default function FinancialLedgerPage() {
                 </h2>
               </div>
               <p className="mb-4 text-xs text-muted-foreground">
-                Posted financial entries cannot be edited or deleted. Reversing marks the original
-                journal <strong className="text-rose-400">VOIDED</strong> and posts an equal-and-opposite
-                contra voucher automatically.
+                {ConfirmMessage.REVERSE_JOURNAL}
               </p>
 
               <form onSubmit={handleConfirmReverse} className="space-y-4 text-xs">

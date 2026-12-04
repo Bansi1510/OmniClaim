@@ -8,6 +8,8 @@ import type { GridAction } from '@/components/common/grid-action-menu';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useDynamicStore } from '@/hooks/use-dynamic-store';
+import { ConfirmDeleteModal } from '@/components/common/confirm-delete-modal';
+import { useToast } from '@/components/common/toast-provider';
 import type { SystemSettingDto, SecurityAuditLogDto } from '@omniclaim/shared-types';
 import {
   PoliciesCrudTab,
@@ -66,8 +68,12 @@ export default function SuperAdminDashboardPage() {
   const [settingVal, setSettingVal] = useState('');
   const [settingCat, setSettingCat] = useState('GENERAL');
 
+  const { showSuccess } = useToast();
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+
   const notify = (msg: string) => {
     setToast(msg);
+    showSuccess(msg);
     setTimeout(() => setToast(null), 3500);
   };
 
@@ -261,12 +267,7 @@ export default function SuperAdminDashboardPage() {
               Audit Logs <ExternalLink className="h-3 w-3" />
             </Link>
             <button
-              onClick={() => {
-                if (confirm('Reset all dynamic local demo changes back to factory seed defaults?')) {
-                  store.resetStoreToDefaults();
-                  notify('All dynamic stores reset to factory seed defaults.');
-                }
-              }}
+              onClick={() => setResetModalOpen(true)}
               className="flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
             >
               <RotateCcw className="h-3 w-3" /> Reset Defaults
@@ -438,6 +439,19 @@ export default function SuperAdminDashboardPage() {
         {activeTab === 'rules' && <AutomationRulesTab onNotify={notify} />}
         {activeTab === 'garages' && <GaragesCrudTab onNotify={notify} />}
         {activeTab === 'menus' && <MenusAndPermissionsTab onNotify={notify} />}
+
+        <ConfirmDeleteModal
+          open={resetModalOpen}
+          recordName="Factory Seed Defaults"
+          recordType="System Configuration"
+          message="Re-run the idempotent database seed to restore default roles, menus, settings, and catalog entries without deleting existing claims or audit trails?"
+          onCancel={() => setResetModalOpen(false)}
+          onConfirm={() => {
+            store.resetStoreToDefaults();
+            setResetModalOpen(false);
+            notify('Idempotent factory seed defaults restored.');
+          }}
+        />
       </div>
     </RequirePageAccess>
   );

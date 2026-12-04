@@ -1,6 +1,6 @@
 # OmniClaim Frontend Web Application Guide (`apps/web`)
 
-Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript 5.7**, **Tailwind CSS**, **Lucide Icons**, and **TanStack React Table v8**.
+Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript 5.7**, **Tailwind CSS**, **Lucide Icons**, and **DevExtreme React DataGrid (`devextreme-react` v26.1.7)**.
 
 ---
 
@@ -35,7 +35,7 @@ RootLayout
 
 ---
 
-## 2. Complete App Router Map (25 Routes)
+## 2. Complete App Router Map (28 Build Entries)
 
 ### Core Operations
 | Route | Page File | Purpose |
@@ -63,10 +63,13 @@ RootLayout
 | `/master-setup/garages` | `app/master-setup/garages/page.tsx` | Dedicated Repair Partner Garages CRUD |
 | `/master-setup/parts` | `app/master-setup/parts/page.tsx` | Dedicated Vehicle Parts Price Catalog CRUD |
 | `/admin/roles` | `app/admin/roles/page.tsx` | Role management & rights navigation |
-| `/admin/roles/[id]/rights` | `app/admin/roles/[id]/rights/page.tsx` | 2-column Masonry `Group -> Module -> Right` tri-state accordion |
+| `/admin/roles/[id]/rights` | `app/admin/roles/[id]/rights/page.tsx` | Collapsible `Group -> Module -> Right` dropdown hierarchy with search & Expand/Collapse All |
 | `/admin/rbac` | `app/admin/rbac/page.tsx` | Cross-role Permission Matrix DataGrid |
 | `/admin/users` | `app/admin/users/page.tsx` | User Role Assignment grid |
 | `/audit` | `app/audit/page.tsx` | Immutable Field Audit, Security Logs, Presence Leases & System Activity Logs |
+| `/settings` | `app/settings/page.tsx` | Redirects to `/settings/theme-setup` |
+| `/settings/theme-setup` | `app/settings/theme-setup/page.tsx` | 6 white-surface enterprise color palettes (`Default`, `Royal Azure`, `Ocean Breeze`, `Royal Amethyst`, `Emerald Grove`, `Sunset Amber`) |
+| `/settings/change-password` | `app/settings/change-password/page.tsx` | Self-service password rotation page guarded by `settings:change_password` |
 
 ---
 
@@ -74,7 +77,7 @@ RootLayout
 
 | Component | Key Capabilities |
 | :--- | :--- |
-| `data-grid.tsx` (`DataGrid<T>`) | Enterprise TanStack Table v8 grid with column filter row (text + lookup select), header distinct-value filter popovers, drag-to-group panel with expand/collapse, global fuzzy search, column chooser, resizable columns, summary footer, CSV & Excel (`.xls`) export, pagination, and role-gated `GridActionMenu` |
+| `data-grid.tsx` (`DataGrid<T>`) | Enterprise DevExtreme DataGrid (`devextreme-react` v26.1.7) with native `<Toolbar>`, `<FilterRow>` + `<Lookup>`, `<HeaderFilter>` with search, `<FilterPanel>`, drag-to-group `<GroupPanel>`, multi-column sorting, `<ColumnChooser>` with search, column borders, summary totals, native `<Export>` (CSV & Excel `.xls`), pagination, and role-gated `GridActionMenu` |
 | `confirm-delete-modal.tsx` | Accessible confirmation dialog (`Esc` to close) with delete spinner and structured `409 DEPENDENCY_EXISTS` amber warning panel + direct link to `childManagementPath` |
 | `toast-provider.tsx` | Global `useToast()` hook (`showSuccess`, `showError`, `showWarning`, `showInfo`) with auto-dismiss and accessible alerts |
 | `global-loader.tsx` | Standardized loaders: `GlobalLoader`, `PageLoader`, `SectionLoader`, `ButtonLoader`, `LoadingOverlay`, `UploadProgress` |
