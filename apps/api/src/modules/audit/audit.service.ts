@@ -1,6 +1,13 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
+import {
+  computeSystemActivityAuditHash,
+  computeSecurityAuditHash,
+  DEFAULT_AUDIT_RETENTION_YEARS,
+  MIN_AUDIT_ARCHIVE_DAYS,
+} from './audit-hash.util';
 
 export interface AuditFieldDiff {
   field: string;
@@ -133,6 +140,8 @@ export class AuditService {
       { pattern: /^\/api\/v1\/super-admin\/settings(?:\/([^/]+))?$/, module: 'SETTINGS', entityType: 'SystemSetting', routePattern: '/api/v1/super-admin/settings/:id', idGroup: 1 },
       { pattern: /^\/api\/v1\/super-admin\/ledger-accounts(?:\/([^/]+))?$/, module: 'LEDGER', entityType: 'LedgerAccount', routePattern: '/api/v1/super-admin/ledger-accounts/:id', idGroup: 1 },
       { pattern: /^\/api\/v1\/super-admin\/journals(?:\/([^/]+))?$/, module: 'LEDGER', entityType: 'LedgerJournalEntry', routePattern: '/api/v1/super-admin/journals/:id', idGroup: 1 },
+      { pattern: /^\/api\/v1\/ledger\/journals(?:\/([^/]+))?(?:\/(.+))?$/, module: 'LEDGER', entityType: 'LedgerJournalEntry', routePattern: '/api/v1/ledger/journals/:id', idGroup: 1 },
+      { pattern: /^\/api\/v1\/ledger\/trial-balance$/, module: 'LEDGER', entityType: 'LedgerAccount', routePattern: '/api/v1/ledger/trial-balance' },
       { pattern: /^\/api\/v1\/super-admin\/locks(?:\/([^/]+))?$/, module: 'PRESENCE', entityType: 'ClaimLock', routePattern: '/api/v1/super-admin/locks/:claimId', idGroup: 1 },
       { pattern: /^\/api\/v1\/super-admin\/claims\/([^/]+)\/force-status$/, module: 'CLAIMS', entityType: 'Claim', routePattern: '/api/v1/super-admin/claims/:id/force-status', idGroup: 1 },
       { pattern: /^\/api\/v1\/super-admin\/(bootstrap|overview|database\/reseed)$/, module: 'SUPER_ADMIN', entityType: 'System', routePattern: cleanPath },
@@ -489,7 +498,8 @@ export class AuditService {
   }
 
   /**
-   * Persists a single SystemActivityAuditLog entry safely without ever failing the caller.
+   * Persists a single tamper-evident, hash-chained SystemActivityAuditLog entry safely
+   * without ever failing the caller.
    */
   async recordActivity(entry: {
     method: string;
@@ -513,10 +523,37 @@ export class AuditService {
     errorMessage?: string | null;
   }) {
     try {
-      await this.prisma.systemActivityAuditLog.create({
-        data: {
-          method: entry.method.toUpperCase(),
-          path: entry.path.slice(0, 500),
+      const id = crypto.randomUUID();
+      const createdAt = new Date();
+      const retentionUntil = new Date(
+        createdAt.getTime() + DEFAULT_AUDIT_RETENTION_YEARS * 365 * 24 * 60 * 60 * 1000,
+      );
+      const normalizedMethod = entry.method.toUpperCase();
+      const normalizedPath = entry.path.slice(0, 500);
+
+      const buildCreateData = (sequenceNo: number, previousHash: string) => {
+        const entryHash = computeSystemActivityAuditHash({
+          sequenceNo,
+          previousHash,
+          id,
+          method: normalizedMethod,
+          path: normalizedPath,
+          module: entry.module,
+          entityType: entry.entityType || null,
+          entityId: entry.entityId || null,
+          action: entry.action,
+          statusCode: entry.statusCode,
+          success: entry.success,
+          userId: entry.actor.userId,
+          username: entry.actor.username,
+          isMasterLogin: entry.actor.isMasterLogin,
+          createdAt,
+        });
+
+        return {
+          id,
+          method: normalizedMethod,
+          path: normalizedPath,
           routePattern: entry.routePattern?.slice(0, 250) || null,
           module: entry.module,
           entityType: entry.entityType || null,
@@ -548,8 +585,38 @@ export class AuditService {
               ? (entry.changedFields as any)
               : undefined,
           errorMessage: entry.errorMessage ? entry.errorMessage.slice(0, 500) : null,
-        },
-      });
+          sequenceNo,
+          previousHash,
+          entryHash,
+          retentionUntil,
+          createdAt,
+        };
+      };
+
+      if (
+        typeof this.prisma.$transaction === 'function' &&
+        typeof this.prisma.systemActivityAuditLog?.findFirst === 'function'
+      ) {
+        await this.prisma.$transaction(async (tx) => {
+          if (typeof (tx as any).$executeRawUnsafe === 'function') {
+            await (tx as any).$executeRawUnsafe('SELECT pg_advisory_xact_lock(72839104)');
+          }
+          const latest = await tx.systemActivityAuditLog.findFirst({
+            where: { sequenceNo: { not: null } },
+            orderBy: { sequenceNo: 'desc' },
+            select: { sequenceNo: true, entryHash: true },
+          });
+          const nextSeq = (latest?.sequenceNo ?? 0) + 1;
+          const prevHash = latest?.entryHash || 'GENESIS';
+          await tx.systemActivityAuditLog.create({
+            data: buildCreateData(nextSeq, prevHash),
+          });
+        });
+      } else {
+        await this.prisma.systemActivityAuditLog.create({
+          data: buildCreateData(1, 'GENESIS'),
+        });
+      }
     } catch (err) {
       this.logger.warn(`Failed to persist SystemActivityAuditLog: ${(err as Error).message}`);
     }
@@ -567,6 +634,7 @@ export class AuditService {
     statusGroup?: 'ALL' | 'SUCCESS' | 'ERROR';
     fromDate?: string;
     toDate?: string;
+    includeArchived?: boolean;
     page?: number;
     limit?: number;
   }) {
@@ -575,6 +643,10 @@ export class AuditService {
     const skip = (page - 1) * limit;
 
     const where: any = {};
+
+    if (!filters.includeArchived) {
+      where.archivedAt = null;
+    }
 
     if (filters.method && filters.method !== 'ALL') {
       where.method = filters.method.toUpperCase();
@@ -636,6 +708,8 @@ export class AuditService {
     return {
       items: items.map((row) => ({
         ...row,
+        archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+        retentionUntil: row.retentionUntil ? row.retentionUntil.toISOString() : null,
         createdAt: row.createdAt.toISOString(),
       })),
       total,
@@ -684,11 +758,214 @@ export class AuditService {
   async getLogById(id: string) {
     const log = await this.prisma.systemActivityAuditLog.findUnique({ where: { id } });
     if (!log) throw new NotFoundException(`Audit log ${id} not found.`);
-    return { ...log, createdAt: log.createdAt.toISOString() };
+    return {
+      ...log,
+      archivedAt: log.archivedAt ? log.archivedAt.toISOString() : null,
+      retentionUntil: log.retentionUntil ? log.retentionUntil.toISOString() : null,
+      createdAt: log.createdAt.toISOString(),
+    };
   }
 
-  async deleteLog(id: string) {
-    await this.prisma.systemActivityAuditLog.delete({ where: { id } });
-    return { success: true, deletedId: id };
+  /**
+   * Cryptographically verifies the SHA-256 hash chain across both SystemActivityAuditLog
+   * and SecurityAuditLog to detect any unauthorized modification or gap.
+   */
+  async verifyAuditIntegrity() {
+    const [activityRows, securityRows] = await Promise.all([
+      this.prisma.systemActivityAuditLog.findMany({
+        orderBy: [{ sequenceNo: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.securityAuditLog.findMany({
+        orderBy: [{ sequenceNo: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+
+    const verifyActivity = () => {
+      const brokenEntries: Array<{ id: string; sequenceNo: number | null; reason: string }> = [];
+      let unhashedLegacyCount = 0;
+      let expectedSeq = 1;
+      let expectedPrevHash = 'GENESIS';
+      let headHash: string | null = null;
+      let latestSequenceNo = 0;
+
+      for (const row of activityRows) {
+        if (row.sequenceNo === null || row.sequenceNo === undefined || !row.entryHash) {
+          unhashedLegacyCount += 1;
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo ?? null,
+            reason: 'Missing sequenceNo or entryHash',
+          });
+          continue;
+        }
+        if (row.sequenceNo !== expectedSeq) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `Sequence gap/mismatch: expected ${expectedSeq}, found ${row.sequenceNo}`,
+          });
+        }
+        if ((row.previousHash || '') !== expectedPrevHash) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `Previous hash mismatch at seq ${row.sequenceNo}`,
+          });
+        }
+        const recomputed = computeSystemActivityAuditHash({
+          sequenceNo: row.sequenceNo,
+          previousHash: row.previousHash || '',
+          id: row.id,
+          method: row.method,
+          path: row.path,
+          module: row.module,
+          entityType: row.entityType,
+          entityId: row.entityId,
+          action: row.action,
+          statusCode: row.statusCode,
+          success: row.success,
+          userId: row.userId,
+          username: row.username,
+          isMasterLogin: row.isMasterLogin,
+          createdAt: row.createdAt,
+        });
+        if (recomputed !== row.entryHash) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `SHA-256 entryHash mismatch at seq ${row.sequenceNo}`,
+          });
+        }
+        expectedPrevHash = row.entryHash;
+        headHash = row.entryHash;
+        latestSequenceNo = row.sequenceNo;
+        expectedSeq = row.sequenceNo + 1;
+      }
+
+      return {
+        valid: brokenEntries.length === 0,
+        checkedCount: activityRows.length,
+        unhashedLegacyCount,
+        latestSequenceNo,
+        headHash,
+        brokenEntries: brokenEntries.slice(0, 50),
+      };
+    };
+
+    const verifySecurity = () => {
+      const brokenEntries: Array<{ id: string; sequenceNo: number | null; reason: string }> = [];
+      let unhashedLegacyCount = 0;
+      let expectedSeq = 1;
+      let expectedPrevHash = 'GENESIS';
+      let headHash: string | null = null;
+      let latestSequenceNo = 0;
+
+      for (const row of securityRows) {
+        if (row.sequenceNo === null || row.sequenceNo === undefined || !row.entryHash) {
+          unhashedLegacyCount += 1;
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo ?? null,
+            reason: 'Missing sequenceNo or entryHash',
+          });
+          continue;
+        }
+        if (row.sequenceNo !== expectedSeq) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `Sequence gap/mismatch: expected ${expectedSeq}, found ${row.sequenceNo}`,
+          });
+        }
+        if ((row.previousHash || '') !== expectedPrevHash) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `Previous hash mismatch at seq ${row.sequenceNo}`,
+          });
+        }
+        const recomputed = computeSecurityAuditHash({
+          sequenceNo: row.sequenceNo,
+          previousHash: row.previousHash || '',
+          id: row.id,
+          eventType: String(row.eventType),
+          targetUserId: row.targetUserId,
+          actorIdentifier: row.actorIdentifier,
+          platform: row.platform,
+          createdAt: row.createdAt,
+        });
+        if (recomputed !== row.entryHash) {
+          brokenEntries.push({
+            id: row.id,
+            sequenceNo: row.sequenceNo,
+            reason: `SHA-256 entryHash mismatch at seq ${row.sequenceNo}`,
+          });
+        }
+        expectedPrevHash = row.entryHash;
+        headHash = row.entryHash;
+        latestSequenceNo = row.sequenceNo;
+        expectedSeq = row.sequenceNo + 1;
+      }
+
+      return {
+        valid: brokenEntries.length === 0,
+        checkedCount: securityRows.length,
+        unhashedLegacyCount,
+        latestSequenceNo,
+        headHash,
+        brokenEntries: brokenEntries.slice(0, 50),
+      };
+    };
+
+    const systemActivityChain = verifyActivity();
+    const securityAuditChain = verifySecurity();
+
+    return {
+      verifiedAt: new Date().toISOString(),
+      overallValid: systemActivityChain.valid && securityAuditChain.valid,
+      systemActivityChain,
+      securityAuditChain,
+    };
+  }
+
+  /**
+   * Controlled non-destructive audit retention archival.
+   * Marks eligible rows with archivedAt; never deletes audit records.
+   */
+  async archiveExpiredLogs(olderThanDays?: number) {
+    if (olderThanDays !== undefined && olderThanDays < MIN_AUDIT_ARCHIVE_DAYS) {
+      throw new BadRequestException(
+        `Controlled audit archival requires a minimum retention window of ${MIN_AUDIT_ARCHIVE_DAYS} days.`,
+      );
+    }
+
+    const now = new Date();
+    const cutoffDate =
+      olderThanDays !== undefined
+        ? new Date(now.getTime() - olderThanDays * 24 * 60 * 60 * 1000)
+        : null;
+
+    const where = cutoffDate
+      ? { archivedAt: null, createdAt: { lte: cutoffDate } }
+      : { archivedAt: null, retentionUntil: { lte: now } };
+
+    const [activityResult, securityResult] = await Promise.all([
+      this.prisma.systemActivityAuditLog.updateMany({
+        where,
+        data: { archivedAt: now },
+      }),
+      this.prisma.securityAuditLog.updateMany({
+        where,
+        data: { archivedAt: now },
+      }),
+    ]);
+
+    return {
+      success: true,
+      archivedAt: now.toISOString(),
+      cutoffDate: (cutoffDate || now).toISOString(),
+      archivedActivityCount: activityResult.count,
+      archivedSecurityCount: securityResult.count,
+    };
   }
 }

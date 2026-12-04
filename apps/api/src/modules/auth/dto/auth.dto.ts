@@ -43,10 +43,13 @@ export class ChangePasswordDto {
 }
 
 export class RefreshTokenDto {
-  @ApiProperty({ description: 'Opaque refresh token previously returned by /auth/login or /auth/refresh' })
+  @ApiPropertyOptional({
+    description:
+      'Opaque refresh token previously returned by /auth/login or /auth/refresh (optional when HttpOnly omniclaim_rt cookie is present)',
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  refreshToken: string;
+  refreshToken?: string;
 }
 
 export class LogoutDto {

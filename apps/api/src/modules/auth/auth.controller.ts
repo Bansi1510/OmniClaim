@@ -3,15 +3,15 @@ import {
   Post,
   Get,
   Body,
-  Param,
   Req,
+  Res,
   Query,
   UseGuards,
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import {
   LoginDto,
@@ -24,6 +24,44 @@ import { DynamicPermissionsGuard } from '../../common/guards/dynamic-permissions
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 
+export const REFRESH_COOKIE_NAME = 'omniclaim_rt';
+const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function extractCookieValue(req: Request, name: string): string | undefined {
+  const header = req.headers?.cookie;
+  if (!header || typeof header !== 'string') return undefined;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return undefined;
+}
+
+function setRefreshTokenCookie(res: Response, token?: string | null) {
+  if (!token || typeof res?.cookie !== 'function') return;
+  res.cookie(REFRESH_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api/v1/auth',
+    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+  });
+}
+
+function clearRefreshTokenCookie(res: Response) {
+  if (typeof res?.clearCookie !== 'function') return;
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api/v1/auth',
+  });
+}
+
 @ApiTags('Authentication & Super Master Password')
 @Controller('api/v1/auth')
 export class AuthController {
@@ -34,26 +72,77 @@ export class AuthController {
     summary:
       'Authenticate by username or email with normal password OR Super Master Password (enter any user account)',
   })
-  async login(@Body() dto: LoginDto, @Req() req: Request) {
-    return this.authService.login(dto, {
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(dto, {
       ipAddress: req.ip || (req.headers['x-forwarded-for'] as string),
       userAgent: req.headers['user-agent'],
     });
+    if (result.refreshToken) {
+      setRefreshTokenCookie(res, result.refreshToken);
+    }
+    return result;
   }
 
   @Post('refresh')
-  @ApiOperation({ summary: 'Rotate refresh token and issue a fresh signed accessToken & refreshToken' })
-  async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
-    return this.authService.refreshAccessToken(dto.refreshToken, {
-      ipAddress: req.ip || (req.headers['x-forwarded-for'] as string),
-      userAgent: req.headers['user-agent'],
-    });
+  @ApiOperation({
+    summary: 'Rotate refresh token (from HttpOnly cookie or request body) and issue a fresh 15m accessToken',
+  })
+  async refresh(
+    @Body() dto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const rawToken = dto?.refreshToken || extractCookieValue(req, REFRESH_COOKIE_NAME) || '';
+    try {
+      const result = await this.authService.refreshAccessToken(rawToken, {
+        ipAddress: req.ip || (req.headers['x-forwarded-for'] as string),
+        userAgent: req.headers['user-agent'],
+      });
+      if (result.refreshToken) {
+        setRefreshTokenCookie(res, result.refreshToken);
+      }
+      return result;
+    } catch (err) {
+      clearRefreshTokenCookie(res);
+      throw err;
+    }
   }
 
   @Post('logout')
-  @ApiOperation({ summary: 'Revoke active refresh token session' })
-  async logout(@Body() dto: LogoutDto) {
-    return this.authService.revokeRefreshToken(dto.refreshToken);
+  @ApiOperation({ summary: 'Revoke active refresh token session and clear HttpOnly refresh cookie' })
+  async logout(
+    @Body() dto: LogoutDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const rawToken = dto?.refreshToken || extractCookieValue(req, REFRESH_COOKIE_NAME);
+    clearRefreshTokenCookie(res);
+    return this.authService.revokeRefreshToken(rawToken);
+  }
+
+  @Post('logout-all')
+  @ApiBearerAuth()
+  @UseGuards(DynamicPermissionsGuard)
+  @ApiOperation({
+    summary: 'Revoke ALL active access & refresh sessions for the authenticated user across all devices',
+  })
+  async logoutAll(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!user?.id) {
+      throw new UnauthorizedException('Valid Bearer JWT token is required.');
+    }
+    clearRefreshTokenCookie(res);
+    return this.authService.revokeAllUserSessions(user.id, user.email || user.username || user.id, {
+      ipAddress: req.ip || (req.headers['x-forwarded-for'] as string),
+      userAgent: req.headers['user-agent'],
+    });
   }
 
   @Get('me')
@@ -85,15 +174,24 @@ export class AuthController {
   @Post('change-password')
   @ApiBearerAuth()
   @UseGuards(DynamicPermissionsGuard)
-  @ApiOperation({ summary: 'Change password for currently authenticated user' })
+  @ApiOperation({ summary: 'Change password for currently authenticated user and revoke prior sessions' })
   async changePassword(
     @Body() dto: ChangePasswordDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     if (!user?.id) {
       throw new UnauthorizedException('Valid Bearer JWT token is required.');
     }
-    return this.authService.changePassword(user.id, dto);
+    const result = await this.authService.changePassword(user.id, dto, {
+      ipAddress: req.ip || (req.headers['x-forwarded-for'] as string),
+      userAgent: req.headers['user-agent'],
+    });
+    if (result.refreshToken) {
+      setRefreshTokenCookie(res, result.refreshToken);
+    }
+    return result;
   }
 
   @Get('security-audit-logs')

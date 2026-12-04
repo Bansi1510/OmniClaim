@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Logger,
   Optional,
 } from '@nestjs/common';
@@ -199,14 +200,18 @@ export class ClaimsService {
     status?: ClaimStatus;
     search?: string;
     policyHolderId?: string;
+    includeArchived?: boolean;
     skip?: number;
     take?: number;
   }) {
-    const { status, search, policyHolderId } = params;
+    const { status, search, policyHolderId, includeArchived } = params;
     const skip = Number.isFinite(Number(params.skip)) ? Math.max(0, Math.floor(Number(params.skip))) : 0;
     const take = Number.isFinite(Number(params.take)) ? Math.min(100, Math.max(1, Math.floor(Number(params.take)))) : 20;
 
     const where: any = {};
+    if (!includeArchived) {
+      where.archivedAt = null;
+    }
     if (status) where.status = status;
     if (policyHolderId) {
       where.policy = { policyHolderId };
@@ -378,26 +383,112 @@ export class ClaimsService {
   async deleteClaim(claimId: string) {
     const existing = await this.prisma.claim.findUnique({
       where: { id: claimId },
-      include: { reconciliation: { select: { id: true } } },
+      include: {
+        reconciliation: { select: { id: true } },
+        actuarialAssessment: { select: { id: true } },
+        aiAssessment: { select: { id: true } },
+        fraudScorecard: { select: { id: true } },
+        settlementVoucher: { select: { id: true } },
+        _count: {
+          select: {
+            evidences: true,
+            detectedDamages: true,
+            billDocuments: true,
+            disbursements: true,
+            supplements: true,
+            amountRevisions: true,
+            journalEntries: true,
+            auditLogs: true,
+            transitionLogs: true,
+          },
+        },
+      },
     });
     if (!existing) throw new NotFoundException(`Claim ${claimId} not found.`);
 
+    if (existing.status !== ClaimStatus.DRAFT) {
+      throw new ConflictException(
+        `Claim ${existing.claimNumber} is in status ${existing.status} and cannot be permanently deleted. Historical and active claims must be archived via POST /api/v1/claims/${claimId}/archive.`,
+      );
+    }
+
+    const operationalArtifactCount =
+      existing._count.evidences +
+      existing._count.detectedDamages +
+      existing._count.billDocuments +
+      existing._count.disbursements +
+      existing._count.supplements +
+      existing._count.amountRevisions +
+      existing._count.journalEntries +
+      (existing.reconciliation ? 1 : 0) +
+      (existing.actuarialAssessment ? 1 : 0) +
+      (existing.aiAssessment ? 1 : 0) +
+      (existing.fraudScorecard ? 1 : 0) +
+      (existing.settlementVoucher ? 1 : 0);
+
+    if (operationalArtifactCount > 0 || existing._count.auditLogs > 0 || existing._count.transitionLogs > 1) {
+      throw new ConflictException(
+        `Draft claim ${existing.claimNumber} already has operational, evidence, financial, or audit artifacts and cannot be hard-deleted. Use POST /api/v1/claims/${claimId}/archive instead.`,
+      );
+    }
+
     await this.prisma.$transaction(async (tx) => {
-      // Detach any financial ledger journal entries to preserve double-entry history safely
-      await tx.ledgerJournalEntry.updateMany({
-        where: { claimId },
-        data: { claimId: null },
+      // Remove only the empty draft-creation transition log (if any) and active lock before deleting an empty DRAFT
+      await tx.claimTransitionLog.deleteMany({
+        where: { claimId, fromStatus: ClaimStatus.DRAFT, toStatus: ClaimStatus.DRAFT },
       });
-      // Remove reconciled line items first so BillLineItem cascades cleanly
-      if (existing.reconciliation?.id) {
-        await tx.reconciledLineItem.deleteMany({
-          where: { summaryId: existing.reconciliation.id },
-        });
-      }
+      await tx.claimLock.deleteMany({ where: { claimId } });
       await tx.claim.delete({ where: { id: claimId } });
     });
 
-    return { success: true, deletedClaimId: claimId, claimNumber: existing.claimNumber };
+    return { success: true, action: 'DELETED', deletedClaimId: claimId, claimNumber: existing.claimNumber };
+  }
+
+  async archiveClaim(claimId: string, reason: string | undefined, actorId: string) {
+    const existing = await this.prisma.claim.findUnique({ where: { id: claimId } });
+    if (!existing) throw new NotFoundException(`Claim ${claimId} not found.`);
+
+    const now = new Date();
+    const effectiveReason = reason?.trim() || 'Archived for historical retention';
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.claimLock.deleteMany({ where: { claimId } });
+      const archived = await tx.claim.update({
+        where: { id: claimId },
+        data: {
+          archivedAt: now,
+          archivedById: actorId,
+          archiveReason: effectiveReason,
+          version: { increment: 1 },
+        },
+      });
+
+      const actor =
+        (await tx.user.findUnique({ where: { id: actorId } })) ||
+        (await tx.user.findFirst({ where: { isSuperAdmin: true } }));
+      if (actor) {
+        await tx.claimAuditLog.create({
+          data: {
+            claimId,
+            userId: actor.id,
+            action: 'ARCHIVE_CLAIM',
+            fieldName: 'archivedAt',
+            oldValue: existing.archivedAt ? existing.archivedAt.toISOString() : null,
+            newValue: `${now.toISOString()} (${effectiveReason})`,
+          },
+        });
+      }
+      return archived;
+    });
+
+    return {
+      success: true,
+      action: 'ARCHIVED',
+      claimId: updated.id,
+      claimNumber: updated.claimNumber,
+      archivedAt: updated.archivedAt?.toISOString(),
+      archiveReason: updated.archiveReason,
+    };
   }
 
   async createSupplement(claimId: string, dto: CreateClaimSupplementDto, userId: string) {

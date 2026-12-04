@@ -5,27 +5,39 @@ import { Breadcrumb } from '@/components/common/breadcrumb';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
 import type { GridAction } from '@/components/common/grid-action-menu';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
-import { Download, Plus, CheckCircle2, AlertCircle, Edit2, Trash2 } from 'lucide-react';
+import {
+  Download,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  RotateCcw,
+  Trash2,
+  Lock,
+} from 'lucide-react';
 import { Can } from '@/components/auth/can';
 import { usePermissions } from '@/hooks/use-permissions';
-import { useDynamicStore, DynamicJournalEntry, DynamicLedgerAccount } from '@/hooks/use-dynamic-store';
+import {
+  useDynamicStore,
+  DynamicJournalEntry,
+  DynamicLedgerAccount,
+} from '@/hooks/use-dynamic-store';
+import { useToast } from '@/components/common/toast-provider';
 
 export default function FinancialLedgerPage() {
   const {
     journalEntries,
     ledgerAccounts,
-    addJournalEntry,
-    updateJournalEntry,
-    deleteJournalEntry,
+    reverseJournalEntry,
+    postBalancedAdjustment,
     addLedgerAccount,
     updateLedgerAccount,
     deleteLedgerAccount,
     refreshFromBackend,
   } = useDynamicStore();
   const { hasPermission } = usePermissions();
+  const { showSuccess, showError } = useToast();
 
   const canOverrideLedger = hasPermission('ledger:override');
-  const canReconcileLedger = hasPermission('ledger:reconcile') || canOverrideLedger;
   const canExportLedger = hasPermission('ledger:export') || hasPermission('reports:export');
 
   const [activeTab, setActiveTab] = useState<'journals' | 'accounts'>('journals');
@@ -39,16 +51,19 @@ export default function FinancialLedgerPage() {
     }
   }, []);
 
-  const [showVoucherModal, setShowVoucherModal] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<DynamicJournalEntry | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // Journal Form
+  // Balanced Adjustment Modal state
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [claimNum, setClaimNum] = useState('');
   const [amount, setAmount] = useState('');
-  const [account, setAccount] = useState('Claims Incurred Losses (Expense)');
-  const [entryType, setEntryType] = useState<'DEBIT' | 'CREDIT'>('DEBIT');
+  const [debitAccountId, setDebitAccountId] = useState('');
+  const [creditAccountId, setCreditAccountId] = useState('');
   const [desc, setDesc] = useState('');
+  const [submittingAdjustment, setSubmittingAdjustment] = useState(false);
+
+  // Reversal Modal state
+  const [reversingEntry, setReversingEntry] = useState<DynamicJournalEntry | null>(null);
+  const [reversalReason, setReversalReason] = useState('');
+  const [submittingReversal, setSubmittingReversal] = useState(false);
 
   // Account Form
   const [acctNum, setAcctNum] = useState('');
@@ -65,60 +80,80 @@ export default function FinancialLedgerPage() {
 
   const isBalanced = Math.abs(totalDebits - totalCredits) < 0.001;
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const handleOpenAddVoucher = () => {
-    setEditingEntry(null);
+  const handleOpenAddAdjustment = () => {
     setClaimNum('');
     setAmount('');
-    setAccount(ledgerAccounts[0]?.name || 'Claims Incurred Losses (Expense)');
-    setEntryType('DEBIT');
+    setDebitAccountId(ledgerAccounts[0]?.id || '');
+    setCreditAccountId(ledgerAccounts[1]?.id || ledgerAccounts[0]?.id || '');
     setDesc('');
-    setShowVoucherModal(true);
+    setShowAdjustmentModal(true);
   };
 
-  const handleOpenEditVoucher = (entry: DynamicJournalEntry) => {
-    setEditingEntry(entry);
-    setClaimNum(entry.claimNumber);
-    setAmount(String(entry.amount));
-    setAccount(entry.account);
-    setEntryType(entry.entryType);
-    setDesc(entry.description);
-    setShowVoucherModal(true);
-  };
-
-  const handleSaveVoucher = (e: React.FormEvent) => {
+  const handleSaveAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(amount);
-    if (isNaN(val) || val <= 0) return;
-
-    if (editingEntry) {
-      updateJournalEntry(editingEntry.id, {
-        claimNumber: claimNum || 'MANUAL-ADJ',
-        account,
-        entryType,
-        amount: val,
-        description: desc,
-      });
-      showToast(`Voucher ${editingEntry.voucherNumber} updated.`);
-    } else {
-      const vchr = `VCHR-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-      addJournalEntry({
-        voucherNumber: vchr,
-        date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-        claimNumber: claimNum || 'MANUAL-ADJ',
-        account,
-        entryType,
-        amount: val,
-        description: desc || 'Manual ledger adjustment',
-        isReconciled: false,
-      });
-      showToast(`Manual voucher ${vchr} posted.`);
+    if (isNaN(val) || val <= 0) {
+      showError('Amount must be strictly positive (> $0.00).');
+      return;
     }
-    setShowVoucherModal(false);
+    if (!debitAccountId || !creditAccountId) {
+      showError('Select both a Debit account and a Credit account.');
+      return;
+    }
+    if (debitAccountId === creditAccountId) {
+      showError('Debit account and Credit account must be distinct accounts.');
+      return;
+    }
+    if (!desc.trim()) {
+      showError('Audit justification is required for balanced adjusting entries.');
+      return;
+    }
+
+    setSubmittingAdjustment(true);
+    const res = await postBalancedAdjustment({
+      claimNumber: claimNum.trim() || undefined,
+      description: desc.trim(),
+      lines: [
+        { accountId: debitAccountId, type: 'DEBIT', amount: val },
+        { accountId: creditAccountId, type: 'CREDIT', amount: val },
+      ],
+    });
+    setSubmittingAdjustment(false);
+
+    if (res.ok) {
+      showSuccess('Balanced double-entry adjustment posted cleanly.');
+      setShowAdjustmentModal(false);
+    } else {
+      showError(res.error || 'Failed to post balanced adjustment entry.');
+    }
+  };
+
+  const handleOpenReverseModal = (entry: DynamicJournalEntry) => {
+    setReversingEntry(entry);
+    setReversalReason('');
+  };
+
+  const handleConfirmReverse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reversingEntry) return;
+    if (!reversalReason.trim()) {
+      showError('A reversal justification reason is required.');
+      return;
+    }
+    setSubmittingReversal(true);
+    const res = await reverseJournalEntry(
+      reversingEntry.journalId || reversingEntry.id,
+      reversalReason.trim(),
+    );
+    setSubmittingReversal(false);
+    if (res.ok) {
+      showSuccess(
+        `Journal ${reversingEntry.voucherNumber} voided and equal-and-opposite contra reversal posted.`,
+      );
+      setReversingEntry(null);
+    } else {
+      showError(res.error || 'Failed to reverse posted journal entry.');
+    }
   };
 
   const handleAddAccount = (e: React.FormEvent) => {
@@ -132,7 +167,7 @@ export default function FinancialLedgerPage() {
     });
     setAcctNum('');
     setAcctName('');
-    showToast(`Chart of Accounts entry ${acctNum} created.`);
+    showSuccess(`Chart of Accounts entry ${acctNum} created.`);
   };
 
   const journalColumns: GridColumn<DynamicJournalEntry>[] = [
@@ -181,7 +216,9 @@ export default function FinancialLedgerPage() {
       cell: (entry) => (
         <span
           className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
-            entry.entryType === 'DEBIT' ? 'bg-sky-500/15 text-sky-400' : 'bg-emerald-500/15 text-emerald-400'
+            entry.entryType === 'DEBIT'
+              ? 'bg-sky-500/15 text-sky-400'
+              : 'bg-emerald-500/15 text-emerald-400'
           }`}
         >
           {entry.entryType}
@@ -221,57 +258,54 @@ export default function FinancialLedgerPage() {
       ),
     },
     {
-      id: 'isReconciled',
-      header: 'Reconciled',
+      id: 'status',
+      header: 'Ledger Status',
       align: 'center',
       filterOptions: [
-        { label: 'Reconciled', value: 'Reconciled' },
-        { label: 'Pending', value: 'Pending' },
+        { label: 'POSTED', value: 'POSTED' },
+        { label: 'VOIDED', value: 'VOIDED' },
+        { label: 'DRAFT', value: 'DRAFT' },
       ],
-      accessor: (e) => (e.isReconciled ? 'Reconciled' : 'Pending'),
-      cell: (entry) => (
-        <button
-          type="button"
-          disabled={!canReconcileLedger}
-          onClick={() => {
-            updateJournalEntry(entry.id, { isReconciled: !entry.isReconciled });
-            showToast(`Voucher ${entry.voucherNumber} reconciliation toggled.`);
-          }}
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-70 ${
-            entry.isReconciled
-              ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-500'
-              : 'border-amber-500/20 bg-amber-500/10 text-amber-500'
-          }`}
-        >
-          {entry.isReconciled ? 'Reconciled' : 'Pending'}
-        </button>
-      ),
+      accessor: (e) => e.status || (e.isReconciled ? 'POSTED' : 'DRAFT'),
+      cell: (entry) => {
+        const status = entry.status || (entry.isReconciled ? 'POSTED' : 'DRAFT');
+        return (
+          <span
+            title={entry.voidReason || 'Immutable posted financial ledger record'}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+              status === 'POSTED'
+                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-500'
+                : status === 'VOIDED'
+                  ? 'border-rose-500/20 bg-rose-500/10 text-rose-400'
+                  : 'border-amber-500/20 bg-amber-500/10 text-amber-500'
+            }`}
+          >
+            <Lock className="h-2.5 w-2.5" />
+            {status}
+          </span>
+        );
+      },
     },
   ];
 
-  const journalActions = (entry: DynamicJournalEntry): GridAction[] =>
-    canOverrideLedger
-      ? [
-          {
-            key: 'edit',
-            label: 'Edit',
-            title: 'Edit Voucher',
-            icon: Edit2,
-            onClick: () => handleOpenEditVoucher(entry),
-          },
-          {
-            key: 'delete',
-            label: 'Delete',
-            title: 'Delete Voucher',
-            icon: Trash2,
-            tone: 'danger',
-            onClick: () => {
-              deleteJournalEntry(entry.id);
-              showToast(`Voucher ${entry.voucherNumber} deleted.`);
-            },
-          },
-        ]
-      : [];
+  const journalActions = (entry: DynamicJournalEntry): GridAction[] => {
+    if (!canOverrideLedger) return [];
+    const status = entry.status || (entry.isReconciled ? 'POSTED' : 'DRAFT');
+    // Posted entries are strictly immutable: only reversal via contra voucher is permitted
+    if (status === 'POSTED' && !entry.reversalOfJournalId) {
+      return [
+        {
+          key: 'reverse',
+          label: 'Reverse',
+          title: 'Reverse Posted Journal (Contra Voucher)',
+          icon: RotateCcw,
+          tone: 'danger',
+          onClick: () => handleOpenReverseModal(entry),
+        },
+      ];
+    }
+    return [];
+  };
 
   const accountColumns: GridColumn<DynamicLedgerAccount>[] = [
     {
@@ -336,7 +370,7 @@ export default function FinancialLedgerPage() {
             tone: 'danger',
             onClick: () => {
               deleteLedgerAccount(a.id);
-              showToast(`Account ${a.accountNumber} removed.`);
+              showSuccess(`Account ${a.accountNumber} removal requested.`);
             },
           },
         ]
@@ -355,13 +389,13 @@ export default function FinancialLedgerPage() {
           <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
             <span className="text-xs font-semibold text-muted-foreground">Total Debits</span>
             <div className="mt-1 font-mono text-2xl font-black text-foreground">${totalDebits.toFixed(2)}</div>
-            <span className="mt-1 block text-[11px] text-muted-foreground">Incurred claim loss expenses</span>
+            <span className="mt-1 block text-[11px] text-muted-foreground">Incurred claim loss &amp; payable debits</span>
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
             <span className="text-xs font-semibold text-muted-foreground">Total Credits</span>
             <div className="mt-1 font-mono text-2xl font-black text-foreground">${totalCredits.toFixed(2)}</div>
-            <span className="mt-1 block text-[11px] text-muted-foreground">Settlement payouts disbursed</span>
+            <span className="mt-1 block text-[11px] text-muted-foreground">Settlement payouts &amp; contra credits</span>
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -381,17 +415,21 @@ export default function FinancialLedgerPage() {
                 </>
               )}
             </div>
-            <span className="mt-1 block text-[11px] text-muted-foreground">Strict double-entry mathematical invariant</span>
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              Posted journals are immutable; corrections use contra reversals &amp; balanced adjustments
+            </span>
           </div>
         </div>
 
-        {/* Tabs + Toast */}
+        {/* Tabs */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('journals')}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                activeTab === 'journals' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'
+                activeTab === 'journals'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-card text-muted-foreground'
               }`}
             >
               Journal Vouchers ({journalEntries.length})
@@ -399,25 +437,20 @@ export default function FinancialLedgerPage() {
             <button
               onClick={() => setActiveTab('accounts')}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
-                activeTab === 'accounts' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'
+                activeTab === 'accounts'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-card text-muted-foreground'
               }`}
             >
               Chart of Accounts ({ledgerAccounts.length})
             </button>
           </div>
-
-          {toastMessage && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-500">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>{toastMessage}</span>
-            </div>
-          )}
         </div>
 
         {activeTab === 'journals' && (
           <DataGrid<DynamicJournalEntry>
             title="General Ledger Journal Vouchers"
-            subtitle="Double-entry settlement postings and manual adjustment vouchers"
+            subtitle="Immutable double-entry postings, contra reversals, and balanced adjustment entries"
             data={journalEntries}
             columns={journalColumns}
             rowKey={(e) => e.id}
@@ -432,7 +465,9 @@ export default function FinancialLedgerPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Can permission={['ledger:export', 'reports:export']}>
                   <button
-                    onClick={() => showToast('GAAP double-entry ledger statement ready via Export menu.')}
+                    onClick={() =>
+                      showSuccess('GAAP double-entry ledger statement ready via Export menu.')
+                    }
                     className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm hover:bg-muted"
                   >
                     <Download className="h-3.5 w-3.5" /> GAAP Ready
@@ -440,10 +475,10 @@ export default function FinancialLedgerPage() {
                 </Can>
                 <Can permission="ledger:override">
                   <button
-                    onClick={handleOpenAddVoucher}
+                    onClick={handleOpenAddAdjustment}
                     className="flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow hover:bg-primary/90"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Manual Voucher
+                    <Plus className="h-3.5 w-3.5" /> Balanced Adjustment
                   </button>
                 </Can>
               </div>
@@ -454,17 +489,39 @@ export default function FinancialLedgerPage() {
         {activeTab === 'accounts' && (
           <div className="space-y-4">
             <Can permission="ledger:override">
-              <form onSubmit={handleAddAccount} className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 text-xs sm:grid-cols-4">
-                <input required placeholder="Account # (e.g. 6010)" value={acctNum} onChange={(e) => setAcctNum(e.target.value)} className="rounded-lg border border-border bg-background px-3 py-1.5 font-mono" />
-                <input required placeholder="Account Name" value={acctName} onChange={(e) => setAcctName(e.target.value)} className="rounded-lg border border-border bg-background px-3 py-1.5" />
-                <select value={acctType} onChange={(e) => setAcctType(e.target.value as any)} className="rounded-lg border border-border bg-background px-3 py-1.5">
+              <form
+                onSubmit={handleAddAccount}
+                className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 text-xs sm:grid-cols-4"
+              >
+                <input
+                  required
+                  placeholder="Account # (e.g. 6010)"
+                  value={acctNum}
+                  onChange={(e) => setAcctNum(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 font-mono"
+                />
+                <input
+                  required
+                  placeholder="Account Name"
+                  value={acctName}
+                  onChange={(e) => setAcctName(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5"
+                />
+                <select
+                  value={acctType}
+                  onChange={(e) => setAcctType(e.target.value as any)}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5"
+                >
                   <option value="ASSET">ASSET</option>
                   <option value="LIABILITY">LIABILITY</option>
                   <option value="EQUITY">EQUITY</option>
                   <option value="REVENUE">REVENUE</option>
                   <option value="EXPENSE">EXPENSE</option>
                 </select>
-                <button type="submit" className="rounded-lg bg-primary px-3 py-1.5 font-bold text-primary-foreground">
+                <button
+                  type="submit"
+                  className="rounded-lg bg-primary px-3 py-1.5 font-bold text-primary-foreground"
+                >
                   + Add Account
                 </button>
               </form>
@@ -486,51 +543,153 @@ export default function FinancialLedgerPage() {
           </div>
         )}
 
-        {showVoucherModal && (
+        {/* Balanced Double-Entry Adjustment Modal */}
+        {showAdjustmentModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
               <h2 className="mb-1 text-lg font-bold text-foreground">
-                {editingEntry ? `Edit Voucher ${editingEntry.voucherNumber}` : 'Post Manual Adjustment Voucher'}
+                Post Balanced Double-Entry Adjustment
               </h2>
               <p className="mb-4 text-xs text-muted-foreground">
-                Controller / Super Admin journal debit or credit modification.
+                Every adjustment posts equal Debit and Credit lines to preserve strict zero-sum GAAP balance.
               </p>
 
-              <form onSubmit={handleSaveVoucher} className="space-y-4 text-xs">
-                <div>
-                  <label className="mb-1 block font-semibold">Claim Reference #</label>
-                  <input type="text" placeholder="e.g. CLM-202611-9102" value={claimNum} onChange={(e) => setClaimNum(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono" />
-                </div>
+              <form onSubmit={handleSaveAdjustment} className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block font-semibold">Entry Type</label>
-                    <select value={entryType} onChange={(e) => setEntryType(e.target.value as any)} className="w-full rounded-lg border border-border bg-background px-3 py-1.5">
-                      <option value="DEBIT">Debit (Expense)</option>
-                      <option value="CREDIT">Credit (Disbursement)</option>
-                    </select>
+                    <label className="mb-1 block font-semibold">Claim Reference # (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. CLM-202611-8401"
+                      value={claimNum}
+                      onChange={(e) => setClaimNum(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono"
+                    />
                   </div>
                   <div>
-                    <label className="mb-1 block font-semibold">Amount ($) *</label>
-                    <input type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono" />
+                    <label className="mb-1 block font-semibold">Balanced Amount ($) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono"
+                    />
                   </div>
                 </div>
+
                 <div>
-                  <label className="mb-1 block font-semibold">Account</label>
-                  <select value={account} onChange={(e) => setAccount(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-1.5">
+                  <label className="mb-1 block font-semibold text-sky-400">Debit Account *</label>
+                  <select
+                    required
+                    value={debitAccountId}
+                    onChange={(e) => setDebitAccountId(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5"
+                  >
                     {ledgerAccounts.map((a) => (
-                      <option key={a.id} value={a.name}>{a.accountNumber} — {a.name}</option>
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} — {a.name} ({a.type})
+                      </option>
                     ))}
                   </select>
                 </div>
+
                 <div>
-                  <label className="mb-1 block font-semibold">Audit Justification</label>
-                  <textarea rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} className="w-full resize-none rounded-lg border border-border bg-background px-3 py-1.5" />
+                  <label className="mb-1 block font-semibold text-emerald-400">Credit Account *</label>
+                  <select
+                    required
+                    value={creditAccountId}
+                    onChange={(e) => setCreditAccountId(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5"
+                  >
+                    {ledgerAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} — {a.name} ({a.type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold">Audit Justification *</label>
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder="Reason for adjusting entry..."
+                    value={desc}
+                    onChange={(e) => setDesc(e.target.value)}
+                    className="w-full resize-none rounded-lg border border-border bg-background px-3 py-1.5"
+                  />
                 </div>
 
                 <div className="flex justify-end gap-3 border-t border-border pt-3">
-                  <button type="button" onClick={() => setShowVoucherModal(false)} className="rounded-lg border border-border bg-muted/60 px-4 py-1.5 font-semibold">Cancel</button>
-                  <button type="submit" className="rounded-lg bg-primary px-4 py-1.5 font-bold text-primary-foreground">
-                    {editingEntry ? 'Update Voucher' : 'Post Voucher'}
+                  <button
+                    type="button"
+                    disabled={submittingAdjustment}
+                    onClick={() => setShowAdjustmentModal(false)}
+                    className="rounded-lg border border-border bg-muted/60 px-4 py-1.5 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingAdjustment}
+                    className="rounded-lg bg-primary px-4 py-1.5 font-bold text-primary-foreground disabled:opacity-60"
+                  >
+                    {submittingAdjustment ? 'Posting...' : 'Post Balanced Entry'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Reverse Posted Journal Modal */}
+        {reversingEntry && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-xl border border-rose-500/30 bg-card p-6 shadow-2xl">
+              <div className="mb-2 flex items-center gap-2 text-rose-400">
+                <RotateCcw className="h-5 w-5" />
+                <h2 className="text-lg font-bold text-foreground">
+                  Reverse Posted Journal {reversingEntry.voucherNumber}
+                </h2>
+              </div>
+              <p className="mb-4 text-xs text-muted-foreground">
+                Posted financial entries cannot be edited or deleted. Reversing marks the original
+                journal <strong className="text-rose-400">VOIDED</strong> and posts an equal-and-opposite
+                contra voucher automatically.
+              </p>
+
+              <form onSubmit={handleConfirmReverse} className="space-y-4 text-xs">
+                <div>
+                  <label className="mb-1 block font-semibold">Reversal Justification *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Explain why this posted journal entry is being reversed..."
+                    value={reversalReason}
+                    onChange={(e) => setReversalReason(e.target.value)}
+                    className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-border pt-3">
+                  <button
+                    type="button"
+                    disabled={submittingReversal}
+                    onClick={() => setReversingEntry(null)}
+                    className="rounded-lg border border-border bg-muted/60 px-4 py-1.5 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingReversal}
+                    className="rounded-lg bg-rose-600 px-4 py-1.5 font-bold text-white hover:bg-rose-500 disabled:opacity-60"
+                  >
+                    {submittingReversal ? 'Reversing...' : 'Confirm Contra Reversal'}
                   </button>
                 </div>
               </form>

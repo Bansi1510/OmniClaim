@@ -5,8 +5,10 @@ import { checkPermission } from '@/utility/utils';
 import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import {
   apiRequest,
-  TOKEN_STORAGE_KEY,
-  REFRESH_TOKEN_STORAGE_KEY,
+  getAccessToken,
+  setAccessToken,
+  clearAccessToken,
+  refreshSessionViaCookie,
   SESSION_STORAGE_KEY,
   AUTH_EXPIRED_EVENT,
   AUTH_CHANGED_EVENT,
@@ -39,6 +41,7 @@ export interface UserPermissionContextType {
   toggleBypassAllPermissions: () => void;
   exitMasterSession: () => void;
   logout: () => void;
+  logoutAllDevices: () => Promise<void>;
   canView: (requiredPermissions: string | string[], useAndCondition?: boolean) => boolean;
   hasPermission: (permission: string) => boolean;
   hasAnyPermission: (permissions: string[]) => boolean;
@@ -117,23 +120,14 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let cancelled = false;
 
-    const hydrateFromStorage = () => {
+    const hydrateSession = async () => {
       try {
-        const accessToken = localStorage.getItem(TOKEN_STORAGE_KEY);
-        const refreshToken = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+        const memToken = getAccessToken();
+        const payload = memToken ? decodeJwtPayload(memToken) : null;
+        const isExpired = payload?.exp ? payload.exp < Math.floor(Date.now() / 1000) : true;
 
-        if (!accessToken && !refreshToken) {
-          localStorage.removeItem(SESSION_STORAGE_KEY);
-          setSession(UNAUTHENTICATED_SESSION);
-          setAuthInitialized(true);
-          return;
-        }
-
-        const payload = accessToken ? decodeJwtPayload(accessToken) : null;
-        const isExpired = payload?.exp ? payload.exp < Math.floor(Date.now() / 1000) : false;
-
-        // If access token is valid, trust its cryptographically signed claims over stale localStorage session!
         if (payload?.sub && !isExpired) {
           const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
           const saved = savedRaw ? (JSON.parse(savedRaw) as Partial<PersistedSession>) : {};
@@ -142,52 +136,92 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
             username: String(payload.username || saved.username || ''),
             userEmail: String(payload.email || saved.userEmail || ''),
             userName: String(payload.fullName || saved.userName || payload.username || ''),
-            activeRole: String(payload.roles?.[0] || saved.activeRole || (payload.isSuperAdmin ? 'SUPER_ADMIN' : 'POLICYHOLDER')),
+            activeRole: String(
+              payload.roles?.[0] || saved.activeRole || (payload.isSuperAdmin ? 'SUPER_ADMIN' : 'POLICYHOLDER'),
+            ),
             isMasterLogin: Boolean(payload.isMasterLogin),
             bypassAllPermissions: Boolean(payload.bypassAllPermissions || payload.isSuperAdmin),
             isAuthenticated: true,
             mustChangePassword: Boolean(saved.mustChangePassword),
           };
           localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(synced));
-          setSession(synced);
-          setAuthInitialized(true);
+          if (!cancelled) {
+            setSession(synced);
+            setAuthInitialized(true);
+          }
           return;
         }
 
-        // If access token expired or missing but refreshToken exists, restore saved session and let apiRequest auto-refresh
-        if (refreshToken) {
-          const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
-          if (savedRaw) {
-            const parsed = JSON.parse(savedRaw) as PersistedSession;
-            setSession({ ...parsed, isAuthenticated: true });
-            setAuthInitialized(true);
-            return;
-          }
+        // Silent session hydration via HttpOnly omniclaim_rt refresh cookie (zero tokens in localStorage)
+        const refreshed = await refreshSessionViaCookie();
+        if (!cancelled && refreshed.ok && refreshed.user) {
+          const u = refreshed.user;
+          const synced: PersistedSession = {
+            userId: u.id,
+            username: u.username,
+            userEmail: u.email,
+            userName: u.fullName,
+            activeRole: u.roleSlug || u.roles?.[0] || 'POLICYHOLDER',
+            isMasterLogin: Boolean(u.isMasterLogin),
+            bypassAllPermissions: Boolean(u.bypassAllPermissions),
+            isAuthenticated: true,
+            mustChangePassword: Boolean(u.mustChangePassword),
+          };
+          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(synced));
+          setSession(synced);
+          setAuthInitialized(true);
+          window.dispatchEvent(new CustomEvent(AUTH_CHANGED_EVENT));
+          return;
         }
 
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
-        localStorage.removeItem(SESSION_STORAGE_KEY);
-        setSession(UNAUTHENTICATED_SESSION);
+        if (!cancelled) {
+          clearAccessToken();
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          setSession(UNAUTHENTICATED_SESSION);
+        }
       } catch {
-        setSession(UNAUTHENTICATED_SESSION);
+        if (!cancelled) {
+          setSession(UNAUTHENTICATED_SESSION);
+        }
       } finally {
-        setAuthInitialized(true);
+        if (!cancelled) {
+          setAuthInitialized(true);
+        }
       }
     };
 
-    hydrateFromStorage();
+    hydrateSession();
 
     const onExpired = () => {
       setSession(UNAUTHENTICATED_SESSION);
       setAuthInitialized(true);
     };
     const onChanged = () => {
-      hydrateFromStorage();
+      const memToken = getAccessToken();
+      const payload = memToken ? decodeJwtPayload(memToken) : null;
+      if (payload?.sub) {
+        const savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+        const saved = savedRaw ? (JSON.parse(savedRaw) as Partial<PersistedSession>) : {};
+        setSession({
+          userId: String(payload.sub),
+          username: String(payload.username || saved.username || ''),
+          userEmail: String(payload.email || saved.userEmail || ''),
+          userName: String(payload.fullName || saved.userName || payload.username || ''),
+          activeRole: String(
+            payload.roles?.[0] || saved.activeRole || (payload.isSuperAdmin ? 'SUPER_ADMIN' : 'POLICYHOLDER'),
+          ),
+          isMasterLogin: Boolean(payload.isMasterLogin),
+          bypassAllPermissions: Boolean(payload.bypassAllPermissions || payload.isSuperAdmin),
+          isAuthenticated: true,
+          mustChangePassword: Boolean(saved.mustChangePassword),
+        });
+      }
     };
 
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
     window.addEventListener(AUTH_CHANGED_EVENT, onChanged);
     return () => {
+      cancelled = true;
       window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
       window.removeEventListener(AUTH_CHANGED_EVENT, onChanged);
     };
@@ -254,12 +288,8 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       });
 
       if (apiRes.ok && apiRes.data) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(TOKEN_STORAGE_KEY, apiRes.data.accessToken);
-          if (apiRes.data.refreshToken) {
-            localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, apiRes.data.refreshToken);
-          }
-        }
+        // Keep short-lived accessToken strictly in memory; backend sets HttpOnly refresh cookie
+        setAccessToken(apiRes.data.accessToken);
         const u = apiRes.data.user;
         persistSession({
           userId: u.id,
@@ -313,9 +343,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
   }, [session, persistSession]);
 
   const exitMasterSession = useCallback(() => {
+    apiRequest('POST', '/api/v1/auth/logout', {}).catch(() => {});
+    clearAccessToken();
     if (typeof window !== 'undefined') {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
       localStorage.removeItem(SESSION_STORAGE_KEY);
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
     }
@@ -323,13 +353,19 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    apiRequest('POST', '/api/v1/auth/logout', {}).catch(() => {});
+    clearAccessToken();
     if (typeof window !== 'undefined') {
-      const rt = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-      if (rt) {
-        apiRequest('POST', '/api/v1/auth/logout', { refreshToken: rt }).catch(() => {});
-      }
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    }
+    setSession(UNAUTHENTICATED_SESSION);
+  }, []);
+
+  const logoutAllDevices = useCallback(async () => {
+    await apiRequest('POST', '/api/v1/auth/logout-all', {}).catch(() => {});
+    clearAccessToken();
+    if (typeof window !== 'undefined') {
       localStorage.removeItem(SESSION_STORAGE_KEY);
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
     }
@@ -401,6 +437,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       toggleBypassAllPermissions,
       exitMasterSession,
       logout,
+      logoutAllDevices,
       canView: evalCanView,
       hasPermission,
       hasAnyPermission,
@@ -418,6 +455,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     toggleBypassAllPermissions,
     exitMasterSession,
     logout,
+    logoutAllDevices,
     isLoading,
   ]);
 

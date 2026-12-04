@@ -5,12 +5,47 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { GlobalHttpExceptionFilter } from './common/filters/global-exception.filter';
 
+function buildAllowedOrigins(): string[] {
+  const configured = (process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (configured.length > 0) {
+    return configured;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return [];
+  }
+
+  return ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:8081'];
+}
+
 async function bootstrap() {
   const logger = new Logger('OmniClaimAPI');
+  const allowedOrigins = buildAllowedOrigins();
+  if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
+    logger.warn(
+      'CORS_ALLOWED_ORIGINS is not configured in production; cross-origin browser requests will be rejected.',
+    );
+  }
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     cors: {
-      origin: true,
+      origin: (origin, callback) => {
+        // Permit non-browser server/mobile/CLI requests without an Origin header
+        if (!origin) {
+          return callback(null, true);
+        }
+        if (allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin '${origin}' is not permitted by CORS policy.`), false);
+      },
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-audit-silent', 'x-omniclaim-signature', 'x-omniclaim-timestamp'],
     },
   });
 

@@ -297,8 +297,15 @@ export class RbacService {
           data: dto.roleIds.map((roleId) => ({ userId, roleId })),
         });
       }
+      await tx.user.update({
+        where: { id: userId },
+        data: { tokenVersion: { increment: 1 } },
+      });
     });
-    await this.redis.del(`user_permissions:${userId}`);
+    await Promise.all([
+      this.redis.del(`user_permissions:${userId}`),
+      this.redis.del(`user_session_state:${userId}`),
+    ]);
     return { success: true };
   }
 }

@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useDynamicStore } from '@/hooks/use-dynamic-store';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, setAccessToken } from '@/lib/api-client';
 import { Crown, KeyRound, LogOut, ShieldOff, ShieldCheck, ArrowLeftRight, Sun, Moon, Lock, Bell, CheckCheck, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PageLoader } from '@/components/common/global-loader';
 
@@ -113,14 +113,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     setPwdSaving(true);
-    const res = await apiRequest<{ success: boolean; message: string }>('POST', '/api/v1/auth/change-password', {
-      currentPassword: curPwd,
-      newPassword: newPwd,
-    });
+    const res = await apiRequest<{ success: boolean; message: string; accessToken?: string }>(
+      'POST',
+      '/api/v1/auth/change-password',
+      {
+        currentPassword: curPwd,
+        newPassword: newPwd,
+      },
+    );
     setPwdSaving(false);
     if (!res.ok) {
       setPwdError(res.error || 'Failed to update password.');
       return;
+    }
+    if (res.data?.accessToken) {
+      setAccessToken(res.data.accessToken);
     }
     clearMustChangePassword();
     setCurPwd('');

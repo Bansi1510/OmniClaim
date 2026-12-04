@@ -25,7 +25,7 @@ const STATUS_OPTIONS: Array<{ label: string; value: string }> = [
 ];
 
 export default function ClaimsQueuePage() {
-  const { users, isStoreLoading, addClaim, updateClaim, deleteClaim, refreshFromBackend } = useDynamicStore();
+  const { users, isStoreLoading, addClaim, updateClaim, deleteClaim, archiveClaim, refreshFromBackend } = useDynamicStore();
   const { showSuccess, showError } = useToast();
   const {
     visibleClaims,
@@ -179,15 +179,22 @@ export default function ClaimsQueuePage() {
     if (!deleteTarget || deleteLoading) return;
     setDeleteLoading(true);
     setDeleteDepError(null);
-    const res = await deleteClaim(deleteTarget.id);
+    const isEmptyDraft = deleteTarget.status === 'DRAFT';
+    const res = isEmptyDraft
+      ? await deleteClaim(deleteTarget.id)
+      : await archiveClaim(deleteTarget.id, 'Archived via Claims Command Center');
     setDeleteLoading(false);
     if (res.ok) {
-      showSuccess(`Claim ${deleteTarget.claimNumber} deleted.`);
+      showSuccess(
+        isEmptyDraft
+          ? `Draft claim ${deleteTarget.claimNumber} deleted.`
+          : `Claim ${deleteTarget.claimNumber} archived (evidence, financial, and audit history preserved).`,
+      );
       setDeleteTarget(null);
     } else if (res.errorData?.errorCode === 'DEPENDENCY_EXISTS') {
       setDeleteDepError(res.errorData);
     } else {
-      const msg = res.error || 'Failed to delete claim.';
+      const msg = res.error || 'Failed to archive/delete claim.';
       setDeleteDepError({ message: msg });
       showError(msg);
     }
@@ -202,8 +209,8 @@ export default function ClaimsQueuePage() {
       ? [
           {
             key: 'delete',
-            label: 'Delete',
-            title: 'Delete Claim',
+            label: claim.status === 'DRAFT' ? 'Delete Draft' : 'Archive',
+            title: claim.status === 'DRAFT' ? 'Delete Empty Draft Claim' : 'Archive Historical Claim',
             icon: Trash2,
             tone: 'danger' as const,
             onClick: () => handleDelete(claim),

@@ -9,7 +9,9 @@ import {
   IsEnum,
   Min,
   Max,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   SettingValueType,
   VehiclePartType,
@@ -259,12 +261,33 @@ export class UpdateUserDto {
   @IsOptional() @IsArray() @IsString({ each: true }) roleIds?: string[];
 }
 
+export class ManualJournalLineDto {
+  @IsOptional() @IsString() accountId?: string;
+  @IsOptional() @IsString() account?: string;
+  @IsOptional() @IsString() type?: 'DEBIT' | 'CREDIT';
+  @IsOptional() @IsString() entryType?: 'DEBIT' | 'CREDIT';
+  @IsNumber() @Min(0.01) amount: number;
+}
+
 export class CreateManualJournalDto {
   @IsOptional() @IsString() claimNumber?: string;
-  @IsString() @IsNotEmpty() account: string;
-  @IsString() @IsNotEmpty() entryType: 'DEBIT' | 'CREDIT';
-  @IsNumber() amount: number;
+  @IsOptional() @IsString() adjustedFromJournalId?: string;
+  @IsOptional() @IsString() account?: string;
+  @IsOptional() @IsString() contraAccount?: string;
+  @IsOptional() @IsString() entryType?: 'DEBIT' | 'CREDIT';
+  @IsOptional() @IsNumber() @Min(0.01) amount?: number;
   @IsOptional() @IsString() description?: string;
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ManualJournalLineDto)
+  lines?: ManualJournalLineDto[];
+}
+
+export class ArchiveEntityDto {
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 export class UpdateManualJournalDto {

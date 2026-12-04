@@ -103,7 +103,12 @@ describe('Ledger Invariant Verification - Zero-Sum Double Entry, Idempotency & R
     expect(result.voidedOriginalId).toBe('je-orig');
     expect(mockTx.ledgerJournalEntry.update).toHaveBeenCalledWith({
       where: { id: 'je-orig' },
-      data: { status: JournalStatus.VOIDED },
+      data: {
+        status: JournalStatus.VOIDED,
+        voidedAt: expect.any(Date),
+        voidedById: 'u-fin-1',
+        voidReason: 'Duplicate claim settled in error',
+      },
     });
     const createdLines = mockTx.ledgerJournalEntry.create.mock.calls[0][0].data.lines.create;
     expect(createdLines).toEqual([

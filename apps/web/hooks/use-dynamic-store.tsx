@@ -20,8 +20,7 @@ import {
 import {
   apiRequest,
   type ApiResponse,
-  TOKEN_STORAGE_KEY,
-  REFRESH_TOKEN_STORAGE_KEY,
+  getAccessToken,
   AUTH_CHANGED_EVENT,
   AUTH_EXPIRED_EVENT,
 } from '@/lib/api-client';
@@ -122,6 +121,7 @@ export interface DynamicLedgerAccount {
 
 export interface DynamicJournalEntry {
   id: string;
+  journalId?: string;
   voucherNumber: string;
   date: string;
   claimNumber: string;
@@ -129,6 +129,9 @@ export interface DynamicJournalEntry {
   entryType: 'DEBIT' | 'CREDIT';
   amount: number;
   description: string;
+  status?: 'DRAFT' | 'POSTED' | 'VOIDED';
+  reversalOfJournalId?: string | null;
+  voidReason?: string | null;
   isReconciled: boolean;
 }
 
@@ -224,10 +227,12 @@ export interface DynamicStoreContextType extends DynamicStoreState {
   addClaim: (claim: Omit<DynamicClaim, 'id' | 'version'>) => DynamicClaim;
   updateClaim: (id: string, patch: Partial<DynamicClaim>) => void;
   deleteClaim: (id: string) => Promise<ApiResponse>;
+  archiveClaim: (id: string, reason?: string) => Promise<ApiResponse>;
 
   addPolicy: (policy: Omit<PolicyMasterDto, 'id'>) => void;
   updatePolicy: (id: string, patch: Partial<PolicyMasterDto>) => void;
-  deletePolicy: (id: string) => void;
+  deletePolicy: (id: string) => Promise<ApiResponse>;
+  archivePolicy: (id: string, reason?: string) => Promise<ApiResponse>;
 
   addPart: (part: Omit<VehiclePartCatalogDto, 'id'>) => void;
   updatePart: (id: string, patch: Partial<VehiclePartCatalogDto>) => void;
@@ -259,6 +264,13 @@ export interface DynamicStoreContextType extends DynamicStoreState {
   addJournalEntry: (entry: Omit<DynamicJournalEntry, 'id'>) => void;
   updateJournalEntry: (id: string, patch: Partial<DynamicJournalEntry>) => void;
   deleteJournalEntry: (id: string) => void;
+  reverseJournalEntry: (journalOrCompositeId: string, reason: string) => Promise<ApiResponse>;
+  postBalancedAdjustment: (payload: {
+    claimNumber?: string;
+    adjustedFromJournalId?: string;
+    description: string;
+    lines: Array<{ accountId?: string; account?: string; type: 'DEBIT' | 'CREDIT'; amount: number }>;
+  }) => Promise<ApiResponse>;
 
   resetStoreToDefaults: () => void;
 }
@@ -299,9 +311,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
 
   const refreshFromBackend = useCallback(async () => {
     if (typeof window !== 'undefined') {
-      const hasToken =
-        Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)) ||
-        Boolean(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY));
+      const hasToken = Boolean(getAccessToken());
       if (!hasToken) {
         setIsBackendConnected(false);
         setIsStoreLoading(false);
@@ -450,7 +460,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
 
   const syncEntityMutation = useCallback(
     async (
-      method: 'PATCH' | 'DELETE',
+      method: 'POST' | 'PATCH' | 'DELETE',
       id: string,
       buildPath: (realId: string) => string,
       body?: unknown,
@@ -557,7 +567,14 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
     async (id: string): Promise<ApiResponse> => {
       const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/users/${rid}`);
       if (res.ok) {
-        setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
+        if (res.data?.action === 'DEACTIVATED') {
+          setState((prev) => ({
+            ...prev,
+            users: prev.users.map((u) => (u.id === id ? { ...u, isActive: false } : u)),
+          }));
+        } else {
+          setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
+        }
       }
       return res;
     },
@@ -759,6 +776,19 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
     [syncEntityMutation]
   );
 
+  const archiveClaim = useCallback(
+    async (id: string, reason?: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('POST', id, (rid) => `/api/v1/claims/${rid}/archive`, {
+        reason: reason || 'Archived from Claims Command Center',
+      });
+      if (res.ok) {
+        setState((prev) => ({ ...prev, claims: prev.claims.filter((c) => c.id !== id) }));
+      }
+      return res;
+    },
+    [syncEntityMutation]
+  );
+
   // Policies CRUD -> Real NestJS + Neon DB
   const addPolicy = useCallback(
     (p: Omit<PolicyMasterDto, 'id'>) => {
@@ -811,9 +841,28 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deletePolicy = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, policies: prev.policies.filter((p) => p.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/policies/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/policies/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, policies: prev.policies.filter((p) => p.id !== id) }));
+      }
+      return res;
+    },
+    [syncEntityMutation]
+  );
+
+  const archivePolicy = useCallback(
+    async (id: string, reason?: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation(
+        'POST',
+        id,
+        (rid) => `/api/v1/super-admin/policies/${rid}/archive`,
+        { reason: reason || 'Archived via policy administration' },
+      );
+      if (res.ok) {
+        setState((prev) => ({ ...prev, policies: prev.policies.filter((p) => p.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -1276,10 +1325,47 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
 
   const deleteJournalEntry = useCallback(
     (id: string) => {
-      setState((prev) => ({ ...prev, journalEntries: prev.journalEntries.filter((j) => j.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/journals/${encodeURIComponent(rid)}`);
+      syncEntityMutation('DELETE', id, (rid) => `/api/v1/super-admin/journals/${encodeURIComponent(rid)}`).then(
+        (res) => {
+          if (res.ok) {
+            setState((prev) => ({ ...prev, journalEntries: prev.journalEntries.filter((j) => j.id !== id) }));
+          }
+        },
+      );
     },
     [syncEntityMutation]
+  );
+
+  const reverseJournalEntry = useCallback(
+    async (journalOrCompositeId: string, reason: string): Promise<ApiResponse> => {
+      const journalId = journalOrCompositeId.includes(':')
+        ? journalOrCompositeId.split(':')[0]
+        : journalOrCompositeId;
+      const res = await apiRequest('POST', `/api/v1/ledger/journals/${encodeURIComponent(journalId)}/reverse`, {
+        reason,
+      });
+      if (res.ok) {
+        await refreshFromBackend();
+      }
+      return res;
+    },
+    [refreshFromBackend]
+  );
+
+  const postBalancedAdjustment = useCallback(
+    async (payload: {
+      claimNumber?: string;
+      adjustedFromJournalId?: string;
+      description: string;
+      lines: Array<{ accountId?: string; account?: string; type: 'DEBIT' | 'CREDIT'; amount: number }>;
+    }): Promise<ApiResponse> => {
+      const res = await apiRequest('POST', '/api/v1/ledger/journals/adjustments', payload);
+      if (res.ok) {
+        await refreshFromBackend();
+      }
+      return res;
+    },
+    [refreshFromBackend]
   );
 
   const resetStoreToDefaults = useCallback(() => {
@@ -1311,9 +1397,11 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
         addClaim,
         updateClaim,
         deleteClaim,
+        archiveClaim,
         addPolicy,
         updatePolicy,
         deletePolicy,
+        archivePolicy,
         addPart,
         updatePart,
         deletePart,
@@ -1338,6 +1426,8 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
         addJournalEntry,
         updateJournalEntry,
         deleteJournalEntry,
+        reverseJournalEntry,
+        postBalancedAdjustment,
         resetStoreToDefaults,
       }}
     >

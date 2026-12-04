@@ -14,7 +14,7 @@ import {
   Eye,
   X,
   Crown,
-  Trash2,
+  ShieldCheck,
   ArrowRight,
   Clock,
   Globe,
@@ -32,6 +32,7 @@ import type {
   SystemActivityAuditLogDto,
   AuditStatsDto,
   SecurityAuditLogDto,
+  AuditIntegrityVerificationDto,
 } from '@omniclaim/shared-types';
 
 const METHOD_BADGE: Record<string, string> = {
@@ -113,6 +114,8 @@ export default function AuditCompliancePage() {
   const [limit, setLimit] = useState(25);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [selectedLog, setSelectedLog] = useState<SystemActivityAuditLogDto | null>(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
+  const [chainReport, setChainReport] = useState<AuditIntegrityVerificationDto | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -161,13 +164,24 @@ export default function AuditCompliancePage() {
     showToast(`Presence lease for claim ${claimNumber} revoked. Lock released.`);
   };
 
-  const handleDeleteAuditRow = async (id: string) => {
-    const res = await apiRequest('DELETE', `/api/v1/audit/logs/${id}`, undefined, { 'x-audit-silent': '1' });
-    if (res.ok) {
-      setActivityLogs((prev) => prev.filter((l) => l.id !== id));
-      setActivityTotal((t) => Math.max(0, t - 1));
-      if (selectedLog?.id === id) setSelectedLog(null);
-      showToast('Audit log entry removed.');
+  const handleVerifyHashChain = async () => {
+    setVerifyingChain(true);
+    const res = await apiRequest<AuditIntegrityVerificationDto>(
+      'GET',
+      '/api/v1/audit/integrity/verify',
+      undefined,
+      { 'x-audit-silent': '1' },
+    );
+    setVerifyingChain(false);
+    if (res.ok && res.data) {
+      setChainReport(res.data);
+      showToast(
+        res.data.overallValid
+          ? `SHA-256 chain verified: ${res.data.systemActivityChain.checkedCount} activity & ${res.data.securityAuditChain.checkedCount} security logs intact.`
+          : 'WARNING: Audit hash-chain integrity mismatch detected!',
+      );
+    } else {
+      showToast(res.error || 'Failed to verify audit integrity chain.');
     }
   };
 
@@ -352,18 +366,6 @@ export default function AuditCompliancePage() {
       tone: 'primary',
       onClick: () => setSelectedLog(log),
     },
-    ...(isSuper
-      ? [
-          {
-            key: 'delete',
-            label: 'Delete',
-            title: 'Delete Audit Entry',
-            icon: Trash2,
-            tone: 'danger' as const,
-            onClick: () => handleDeleteAuditRow(log.id),
-          },
-        ]
-      : []),
   ];
 
   const fieldAuditColumns: GridColumn<DynamicAuditLog>[] = [
@@ -583,6 +585,32 @@ export default function AuditCompliancePage() {
             <KeyRound className="h-3.5 w-3.5" />
             <span>Master Password &amp; Security ({securityAuditLogs.length})</span>
           </button>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {chainReport && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                  chainReport.overallValid
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                    : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {chainReport.overallValid
+                  ? `Chain Verified (${chainReport.systemActivityChain.checkedCount + chainReport.securityAuditChain.checkedCount} entries)`
+                  : `Integrity Alert (${chainReport.systemActivityChain.brokenEntries.length + chainReport.securityAuditChain.brokenEntries.length} issues)`}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={verifyingChain}
+              onClick={handleVerifyHashChain}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/20 disabled:opacity-60"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{verifyingChain ? 'Verifying SHA-256 Chain...' : 'Verify Tamper-Evident Chain'}</span>
+            </button>
+          </div>
         </div>
 
         {/* TAB 1: GLOBAL HTTP REQUESTS (GET/POST/PUT/PATCH/DELETE) & FIELD-LEVEL DIFFS */}

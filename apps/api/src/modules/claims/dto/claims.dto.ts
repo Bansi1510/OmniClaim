@@ -100,6 +100,13 @@ export class StaffExceptionEvidenceDto extends CaptureEvidenceDto {
   exceptionReason: string;
 }
 
+export class ArchiveClaimDto {
+  @ApiPropertyOptional({ example: 'Duplicate claim superseded by CLM-202611-9102; retaining evidence & audit history.' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
 export class CreateClaimDto {
   @ApiProperty({ example: 'pol-uuid-here', required: false })
   @IsOptional()

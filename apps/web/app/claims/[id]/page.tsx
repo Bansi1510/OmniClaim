@@ -25,7 +25,7 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
   const { isSystemAdmin, bypassAllPermissions, userName, userEmail, username, activeRole, hasPermission } =
     usePermissions();
   const { canAccessClaim, canSeeFraud } = useRoleScope();
-  const { claims, isStoreLoading, updateClaim, appendFieldAudit, addJournalEntry } = useDynamicStore();
+  const { claims, isStoreLoading, updateClaim, appendFieldAudit, postBalancedAdjustment } = useDynamicStore();
 
   const claim = useMemo(
     () => claims.find((c) => c.id === unwrappedParams.id),
@@ -142,27 +142,21 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
     });
 
     if (nextStatus === 'SETTLED') {
-      const vchr = `VCHR-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-      const dateStr = new Date().toISOString().replace('T', ' ').slice(0, 16);
-      addJournalEntry({
-        voucherNumber: vchr,
-        date: dateStr,
+      postBalancedAdjustment({
         claimNumber: claim.claimNumber,
-        account: 'Claims Incurred Losses (Expense)',
-        entryType: 'DEBIT',
-        amount: actuarial.netPayout,
         description: `Settlement payout approved by ${userName}`,
-        isReconciled: true,
-      });
-      addJournalEntry({
-        voucherNumber: vchr,
-        date: dateStr,
-        claimNumber: claim.claimNumber,
-        account: 'Settlement Disbursement Clearing (Cash)',
-        entryType: 'CREDIT',
-        amount: actuarial.netPayout,
-        description: `Disbursement voucher ${vchr} posted`,
-        isReconciled: true,
+        lines: [
+          {
+            account: '5001',
+            type: 'DEBIT',
+            amount: Math.max(0.01, Number(actuarial.netPayout) || 0.01),
+          },
+          {
+            account: '1001',
+            type: 'CREDIT',
+            amount: Math.max(0.01, Number(actuarial.netPayout) || 0.01),
+          },
+        ],
       });
     }
     notify(`Claim ${claim.claimNumber} transitioned to ${nextStatus}.`);

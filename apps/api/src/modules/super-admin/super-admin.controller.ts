@@ -39,6 +39,7 @@ import {
   ForceClaimStatusDto,
   CreateManualJournalDto,
   UpdateManualJournalDto,
+  ArchiveEntityDto,
 } from './dto/super-admin.dto';
 
 @ApiTags('Super Admin & Dynamic Runtime Master CRUD')
@@ -69,8 +70,8 @@ export class SuperAdminController {
 
   @Post('journals')
   @RequirePermissions('ledger:override')
-  createManualJournal(@Body() dto: CreateManualJournalDto) {
-    return this.superAdminService.createManualJournal(dto);
+  createManualJournal(@Body() dto: CreateManualJournalDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.superAdminService.createManualJournal(dto, user?.id);
   }
 
   @Patch('journals/:id')
@@ -140,6 +141,17 @@ export class SuperAdminController {
   @RequirePermissions('policies:manage')
   deletePolicy(@Param('id') id: string) {
     return this.superAdminService.deletePolicy(id);
+  }
+
+  @Post('policies/:id/archive')
+  @RequirePermissions('policies:manage')
+  @ApiOperation({ summary: 'Non-destructively archive and deactivate a policy while preserving claim & endorsement history' })
+  archivePolicy(
+    @Param('id') id: string,
+    @Body() dto: ArchiveEntityDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.superAdminService.archivePolicy(id, dto?.reason, user?.id);
   }
 
   // ---- Vehicle Parts Catalog ----

@@ -2,12 +2,21 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { AuthService } from '../auth/auth.service';
-import { SettingValueType, AuthAuditEventType, LedgerEntryType, JournalStatus } from '@omniclaim/database';
+import { LedgerService } from '../ledger/ledger.service';
+import {
+  SettingValueType,
+  AuthAuditEventType,
+  LedgerEntryType,
+  JournalStatus,
+  PolicyLifecycleStatus,
+} from '@omniclaim/database';
 import {
   UpsertSystemSettingDto,
   CreatePolicyDto,
@@ -41,6 +50,7 @@ export class SuperAdminService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly authService: AuthService,
+    @Optional() private readonly ledgerService?: LedgerService,
   ) {}
 
   async getBootstrapSnapshot(actor?: {
@@ -91,7 +101,10 @@ export class SuperAdminService {
         orderBy: [{ slug: 'asc' }],
       }),
       this.prisma.claim.findMany({
-        where: restrictedUserId ? { policy: { policyHolderId: restrictedUserId } } : undefined,
+        where: {
+          archivedAt: null,
+          ...(restrictedUserId ? { policy: { policyHolderId: restrictedUserId } } : {}),
+        },
         include: {
           policy: true,
           adjuster: { select: { fullName: true } },
@@ -103,7 +116,10 @@ export class SuperAdminService {
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.policy.findMany({
-        where: restrictedUserId ? { policyHolderId: restrictedUserId } : undefined,
+        where: {
+          archivedAt: null,
+          ...(restrictedUserId ? { policyHolderId: restrictedUserId } : {}),
+        },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.vehiclePartCatalog.findMany({ orderBy: { partCode: 'asc' } }),
@@ -291,6 +307,7 @@ export class SuperAdminService {
       journalEntries: journals.flatMap((j) =>
         j.lines.map((l) => ({
           id: `${j.id}:${l.id}`,
+          journalId: j.id,
           voucherNumber: j.entryNumber,
           date: j.postedAt.toISOString().replace('T', ' ').slice(0, 16),
           claimNumber: j.claim?.claimNumber || 'MANUAL-ADJ',
@@ -298,6 +315,9 @@ export class SuperAdminService {
           entryType: l.type,
           amount: Number(l.amount),
           description: j.description,
+          status: j.status,
+          reversalOfJournalId: j.reversalOfJournalId || null,
+          voidReason: j.voidReason || null,
           isReconciled: j.status === JournalStatus.POSTED,
         })),
       ),
@@ -333,35 +353,50 @@ export class SuperAdminService {
     };
   }
 
-  async createManualJournal(dto: CreateManualJournalDto) {
-    const account =
-      (await this.prisma.ledgerAccount.findFirst({ where: { name: { contains: dto.account, mode: 'insensitive' } } })) ||
-      (await this.prisma.ledgerAccount.findFirst());
-    if (!account) throw new BadRequestException('No ledger account found.');
+  async createManualJournal(dto: CreateManualJournalDto, actorId?: string) {
+    let balancedLines: Array<{
+      accountId?: string;
+      account?: string;
+      type: LedgerEntryType;
+      amount: number;
+    }> = [];
 
-    const claim = dto.claimNumber
-      ? await this.prisma.claim.findUnique({ where: { claimNumber: dto.claimNumber } })
-      : null;
+    if (dto.lines && dto.lines.length >= 2) {
+      balancedLines = dto.lines.map((line) => ({
+        accountId: line.accountId,
+        account: line.account,
+        type:
+          (line.type || line.entryType) === 'CREDIT'
+            ? LedgerEntryType.CREDIT
+            : LedgerEntryType.DEBIT,
+        amount: line.amount,
+      }));
+    } else if (dto.account && dto.contraAccount && typeof dto.amount === 'number' && dto.amount > 0) {
+      const primaryType =
+        dto.entryType === 'CREDIT' ? LedgerEntryType.CREDIT : LedgerEntryType.DEBIT;
+      const contraType =
+        primaryType === LedgerEntryType.DEBIT ? LedgerEntryType.CREDIT : LedgerEntryType.DEBIT;
+      balancedLines = [
+        { account: dto.account, type: primaryType, amount: dto.amount },
+        { account: dto.contraAccount, type: contraType, amount: dto.amount },
+      ];
+    } else {
+      throw new BadRequestException(
+        'Unbalanced single-sided journal entries are prohibited. Provide balanced double-entry `lines[]` (minimum 2 lines where sum(Debits) === sum(Credits)) or both `account` and `contraAccount`.',
+      );
+    }
 
-    const entryNumber = `JRNL-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-    return this.prisma.ledgerJournalEntry.create({
-      data: {
-        entryNumber,
-        claimId: claim?.id || null,
-        description: dto.description || 'Manual adjustment voucher',
-        status: JournalStatus.POSTED,
-        lines: {
-          create: [
-            {
-              accountId: account.id,
-              type: dto.entryType === 'DEBIT' ? LedgerEntryType.DEBIT : LedgerEntryType.CREDIT,
-              amount: dto.amount,
-            },
-          ],
-        },
-      },
-      include: { lines: { include: { account: true } } },
-    });
+    if (this.ledgerService) {
+      return this.ledgerService.createBalancedJournalEntry({
+        claimNumber: dto.claimNumber,
+        adjustedFromJournalId: dto.adjustedFromJournalId,
+        description: dto.description || 'Balanced manual adjustment voucher',
+        postedById: actorId || null,
+        lines: balancedLines,
+      });
+    }
+
+    throw new BadRequestException('Ledger service unavailable for balanced journal posting.');
   }
 
   async updateManualJournal(compositeOrId: string, dto: UpdateManualJournalDto) {
@@ -369,13 +404,23 @@ export class SuperAdminService {
       ? compositeOrId.split(':')
       : [compositeOrId, undefined];
 
+    const existing = await this.prisma.ledgerJournalEntry.findUnique({
+      where: { id: journalId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Journal entry ${journalId} not found.`);
+    }
+    if (existing.status === JournalStatus.POSTED || existing.status === JournalStatus.VOIDED) {
+      throw new ConflictException(
+        `Posted or voided financial journal entry ${existing.entryNumber} is immutable and cannot be edited directly. Use POST /api/v1/ledger/journals/${journalId}/reverse or POST /api/v1/ledger/journals/adjustments.`,
+      );
+    }
+
     const updated = await this.prisma.ledgerJournalEntry.update({
       where: { id: journalId },
       data: {
         ...(dto.description !== undefined ? { description: dto.description } : {}),
-        ...(dto.isReconciled !== undefined
-          ? { status: dto.isReconciled ? JournalStatus.POSTED : JournalStatus.DRAFT }
-          : {}),
+        ...(dto.isReconciled === true ? { status: JournalStatus.POSTED } : {}),
       },
     });
 
@@ -396,7 +441,22 @@ export class SuperAdminService {
 
   async deleteJournalEntry(compositeOrId: string) {
     const journalId = compositeOrId.includes(':') ? compositeOrId.split(':')[0] : compositeOrId;
-    await this.prisma.ledgerJournalEntry.delete({ where: { id: journalId } });
+    const existing = await this.prisma.ledgerJournalEntry.findUnique({
+      where: { id: journalId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Journal entry ${journalId} not found.`);
+    }
+    if (existing.status === JournalStatus.POSTED || existing.status === JournalStatus.VOIDED) {
+      throw new ConflictException(
+        `Posted or voided financial journal entry ${existing.entryNumber} cannot be deleted. Use POST /api/v1/ledger/journals/${journalId}/reverse to record an audit-compliant contra reversal.`,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.ledgerTransactionLine.deleteMany({ where: { journalEntryId: journalId } });
+      await tx.ledgerJournalEntry.delete({ where: { id: journalId } });
+    });
     return { success: true, deletedId: journalId };
   }
 
@@ -561,14 +621,51 @@ export class SuperAdminService {
   }
 
   async deletePolicy(id: string) {
-    const linkedClaims = await this.prisma.claim.count({ where: { policyId: id } });
-    if (linkedClaims > 0) {
-      throw new BadRequestException(
-        `Cannot delete policy while ${linkedClaims} claim(s) reference it. Delete or reassign those claims first.`,
+    const existing = await this.prisma.policy.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: { claims: true, endorsements: true, renewals: true },
+        },
+      },
+    });
+    if (!existing) throw new NotFoundException(`Policy ${id} not found.`);
+
+    const linkedTotal =
+      existing._count.claims + existing._count.endorsements + existing._count.renewals;
+
+    if (linkedTotal > 0 || existing.applicationId || existing.isActive) {
+      throw new ConflictException(
+        `Policy ${existing.policyNumber} cannot be permanently deleted (${existing._count.claims} claim(s), ${existing._count.endorsements} endorsement(s), ${existing._count.renewals} renewal(s), active=${existing.isActive}). Archive or deactivate it instead via POST /api/v1/super-admin/policies/${id}/archive.`,
       );
     }
     await this.prisma.policy.delete({ where: { id } });
     return { success: true, deletedId: id };
+  }
+
+  async archivePolicy(id: string, reason?: string, actorId?: string) {
+    const existing = await this.prisma.policy.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException(`Policy ${id} not found.`);
+
+    const updated = await this.prisma.policy.update({
+      where: { id },
+      data: {
+        isActive: false,
+        lifecycleStatus:
+          existing.lifecycleStatus === PolicyLifecycleStatus.EXPIRED ||
+          existing.lifecycleStatus === PolicyLifecycleStatus.RENEWED
+            ? existing.lifecycleStatus
+            : PolicyLifecycleStatus.CANCELLED,
+        archivedAt: new Date(),
+        archivedById: actorId || null,
+        archiveReason: reason?.trim() || 'Archived via policy administration console',
+      },
+    });
+    return {
+      success: true,
+      action: 'ARCHIVED',
+      policy: updated,
+    };
   }
 
   // =========================================================================
@@ -821,6 +918,12 @@ export class SuperAdminService {
       if (role) resolvedRoleIds = [role.id];
     }
 
+    const shouldBumpTokenVersion =
+      dto.isActive === false ||
+      Boolean(dto.password) ||
+      Boolean(resolvedRoleIds) ||
+      (dto.isSuperAdmin !== undefined && dto.isSuperAdmin !== existing.isSuperAdmin);
+
     const updated = await this.prisma.$transaction(async (tx) => {
       if (resolvedRoleIds) {
         await tx.userRole.deleteMany({ where: { userId: id } });
@@ -831,6 +934,13 @@ export class SuperAdminService {
         }
       }
 
+      if (dto.isActive === false || Boolean(dto.password)) {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
       return tx.user.update({
         where: { id },
         data: {
@@ -838,14 +948,24 @@ export class SuperAdminService {
           ...(dto.email !== undefined ? { email: dto.email.toLowerCase().trim() } : {}),
           ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
           ...(dto.password ? { passwordHash: this.authService.hashUserPassword(dto.password) } : {}),
-          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(dto.isActive !== undefined
+            ? {
+                isActive: dto.isActive,
+                deactivatedAt: dto.isActive ? null : new Date(),
+                deactivationReason: dto.isActive ? null : 'Deactivated by administrator',
+              }
+            : {}),
           ...(dto.isSuperAdmin !== undefined ? { isSuperAdmin: dto.isSuperAdmin } : {}),
+          ...(shouldBumpTokenVersion ? { tokenVersion: { increment: 1 } } : {}),
         },
         include: { roles: { include: { role: true } } },
       });
     });
 
-    await this.redis.del(`user_permissions:${id}`);
+    await Promise.all([
+      this.redis.del(`user_permissions:${id}`),
+      this.redis.del(`user_session_state:${id}`),
+    ]);
     return updated;
   }
 
@@ -853,25 +973,105 @@ export class SuperAdminService {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`User ${id} not found.`);
     if (existing.username === 'superadmin') {
-      throw new BadRequestException('Root superadmin account is protected and cannot be deleted.');
+      throw new BadRequestException('Root superadmin account is protected and cannot be deleted or deactivated.');
     }
 
-    const fallbackSuper = await this.prisma.user.findFirst({
-      where: { isSuperAdmin: true, id: { not: id } },
-    });
+    const [
+      assignedClaims,
+      transitionLogs,
+      claimAuditLogs,
+      securityAuditLogs,
+      applications,
+      underwritingReviews,
+      policies,
+      disbursements,
+      policyPayments,
+      supplements,
+      amountRevisions,
+      activityLogs,
+    ] = await Promise.all([
+      this.prisma.claim.count({ where: { adjusterId: id } }),
+      this.prisma.claimTransitionLog.count({ where: { triggeredById: id } }),
+      this.prisma.claimAuditLog.count({ where: { userId: id } }),
+      this.prisma.securityAuditLog.count({ where: { targetUserId: id } }),
+      this.prisma.policyApplication.count({ where: { applicantUserId: id } }),
+      this.prisma.underwritingReview.count({ where: { reviewerId: id } }),
+      this.prisma.policy.count({ where: { policyHolderId: id } }),
+      this.prisma.paymentDisbursement.count({ where: { initiatedById: id } }),
+      this.prisma.policyPayment.count({ where: { paidById: id } }),
+      this.prisma.claimSupplement.count({ where: { createdById: id } }),
+      this.prisma.claimAmountRevision.count({ where: { adjustedById: id } }),
+      this.prisma.systemActivityAuditLog.count({ where: { userId: id } }),
+    ]);
+
+    const historicalCount =
+      assignedClaims +
+      transitionLogs +
+      claimAuditLogs +
+      securityAuditLogs +
+      applications +
+      underwritingReviews +
+      policies +
+      disbursements +
+      policyPayments +
+      supplements +
+      amountRevisions +
+      activityLogs;
+
+    if (historicalCount > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.claimLock.deleteMany({ where: { userId: id } });
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        await tx.user.update({
+          where: { id },
+          data: {
+            isActive: false,
+            deactivatedAt: new Date(),
+            deactivationReason: `Deactivated instead of hard-delete to preserve ${historicalCount} historical/audit record(s).`,
+            tokenVersion: { increment: 1 },
+          },
+        });
+      });
+
+      await this.authService.recordSecurityAudit({
+        eventType: AuthAuditEventType.USER_DEACTIVATED,
+        targetUserId: id,
+        actorIdentifier: existing.username || existing.email,
+        platform: 'API',
+        metadata: {
+          preservedRecords: historicalCount,
+          reason: 'Historical records present — non-destructive deactivation enforced',
+        },
+      });
+
+      await Promise.all([
+        this.redis.del(`user_permissions:${id}`),
+        this.redis.del(`user_session_state:${id}`),
+      ]);
+
+      return {
+        success: true,
+        action: 'DEACTIVATED',
+        deactivatedId: id,
+        preservedRecords: historicalCount,
+        message: `User ${existing.fullName} has ${historicalCount} historical record(s) and was deactivated instead of permanently deleted to preserve audit integrity.`,
+      };
+    }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.claim.updateMany({ where: { adjusterId: id }, data: { adjusterId: null } });
       await tx.claimLock.deleteMany({ where: { userId: id } });
-      if (fallbackSuper) {
-        await tx.claimAuditLog.updateMany({ where: { userId: id }, data: { userId: fallbackSuper.id } });
-        await tx.claimTransitionLog.updateMany({ where: { triggeredById: id }, data: { triggeredById: fallbackSuper.id } });
-      }
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });
 
-    await this.redis.del(`user_permissions:${id}`);
-    return { success: true, deletedId: id };
+    await Promise.all([
+      this.redis.del(`user_permissions:${id}`),
+      this.redis.del(`user_session_state:${id}`),
+    ]);
+    return { success: true, action: 'DELETED', deletedId: id };
   }
 
   // =========================================================================
@@ -912,17 +1112,15 @@ export class SuperAdminService {
       },
     });
 
-    await this.prisma.securityAuditLog.create({
-      data: {
-        eventType: AuthAuditEventType.SUPER_ADMIN_OVERRIDE,
-        actorIdentifier: actorEmail || actorId,
-        platform: 'API',
-        metadata: {
-          claimId,
-          fromStatus: claim.status,
-          toStatus: dto.status,
-          reason: dto.reason,
-        },
+    await this.authService.recordSecurityAudit({
+      eventType: AuthAuditEventType.SUPER_ADMIN_OVERRIDE,
+      actorIdentifier: actorEmail || actorId,
+      platform: 'API',
+      metadata: {
+        claimId,
+        fromStatus: claim.status,
+        toStatus: dto.status,
+        reason: dto.reason,
       },
     });
 

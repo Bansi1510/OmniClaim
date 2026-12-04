@@ -42,12 +42,63 @@ export class DynamicPermissionsGuard implements CanActivate {
     }
   }
 
+  private async verifyLiveSessionState(tokenPayload: any): Promise<void> {
+    const userId = tokenPayload?.sub;
+    if (!userId) return;
+
+    const cacheKey = `user_session_state:${userId}`;
+    let state: { isActive?: boolean; tokenVersion?: number } | null | undefined = undefined;
+
+    const cached = await this.redis?.get?.(cacheKey);
+    if (cached) {
+      try {
+        state = JSON.parse(cached);
+      } catch {
+        state = undefined;
+      }
+    }
+
+    if (state === undefined && this.prisma?.user?.findUnique) {
+      const dbUser = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { isActive: true, tokenVersion: true },
+      });
+      if (dbUser === null) {
+        throw new UnauthorizedException('User account no longer exists.');
+      }
+      if (dbUser !== undefined) {
+        state = {
+          isActive: dbUser.isActive,
+          tokenVersion: (dbUser as any).tokenVersion,
+        };
+        if (this.redis?.set) {
+          await this.redis.set(cacheKey, JSON.stringify(state), 60);
+        }
+      }
+    }
+
+    if (!state) return;
+
+    if (state.isActive === false && !tokenPayload.isMasterLogin) {
+      throw new UnauthorizedException('Account has been deactivated. Please contact an administrator.');
+    }
+
+    if (
+      typeof tokenPayload.tokenVersion === 'number' &&
+      typeof state.tokenVersion === 'number' &&
+      tokenPayload.tokenVersion !== state.tokenVersion
+    ) {
+      throw new UnauthorizedException('Session has been revoked. Please sign in again.');
+    }
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 
     // Hydrate request.user from Bearer token if present
     const tokenPayload = this.decodeBearerToken(request.headers['authorization']);
     if (tokenPayload) {
+      await this.verifyLiveSessionState(tokenPayload);
       request.user = {
         id: tokenPayload.sub,
         username: tokenPayload.username,

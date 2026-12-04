@@ -24,6 +24,7 @@ import {
   ReopenClaimDto,
   CaptureEvidenceDto,
   StaffExceptionEvidenceDto,
+  ArchiveClaimDto,
 } from './dto/claims.dto';
 import { DynamicPermissionsGuard } from '../../common/guards/dynamic-permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -125,12 +126,14 @@ export class ClaimsController {
   @ApiOperation({ summary: 'List and filter claims queue' })
   @ApiQuery({ name: 'status', enum: ClaimStatus, required: false })
   @ApiQuery({ name: 'search', type: String, required: false })
+  @ApiQuery({ name: 'includeArchived', type: Boolean, required: false })
   @ApiQuery({ name: 'skip', type: Number, required: false })
   @ApiQuery({ name: 'take', type: Number, required: false })
   async listClaims(
     @CurrentUser() user: AuthenticatedUser,
     @Query('status') status?: ClaimStatus,
     @Query('search') search?: string,
+    @Query('includeArchived') includeArchived?: string,
     @Query('skip') skip?: string,
     @Query('take') take?: string,
   ) {
@@ -141,6 +144,7 @@ export class ClaimsController {
       status,
       search,
       policyHolderId,
+      includeArchived: includeArchived === 'true' || includeArchived === '1',
       skip: Number.isFinite(parsedSkip) ? parsedSkip : undefined,
       take: Number.isFinite(parsedTake) ? parsedTake : undefined,
     });
@@ -170,9 +174,20 @@ export class ClaimsController {
 
   @Delete(':id')
   @RequirePermissions('claims:delete')
-  @ApiOperation({ summary: 'Delete a claim dossier' })
+  @ApiOperation({ summary: 'Delete an empty DRAFT claim dossier (historical/active claims must be archived)' })
   async deleteClaim(@Param('id') id: string) {
     return this.claimsService.deleteClaim(id);
+  }
+
+  @Post(':id/archive')
+  @RequirePermissions('claims:delete')
+  @ApiOperation({ summary: 'Non-destructively archive a claim while preserving all evidence, financial, and audit history' })
+  async archiveClaim(
+    @Param('id') id: string,
+    @Body() dto: ArchiveClaimDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.claimsService.archiveClaim(id, dto?.reason, user.id);
   }
 
   @Post(':id/transition')

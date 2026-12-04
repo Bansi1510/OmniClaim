@@ -4,14 +4,22 @@ import {
   ForbiddenException,
   NotFoundException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import { AuthAuditEventType, SettingValueType } from '@omniclaim/database';
 import { LoginDto, RotateMasterPasswordDto, ChangePasswordDto } from './dto/auth.dto';
+import {
+  computeSecurityAuditHash,
+  DEFAULT_AUDIT_RETENTION_YEARS,
+} from '../audit/audit-hash.util';
 
 export interface SignedTokenPayload {
   sub: string;
+  jti: string;
+  tokenVersion: number;
   username: string;
   email: string;
   fullName: string;
@@ -29,7 +37,16 @@ export class AuthService {
   private readonly userPasswordSalt = 'omniclaim_secure_salt';
   private readonly masterPasswordSalt = 'omniclaim_master_salt';
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redis?: RedisService,
+  ) {}
+
+  getAccessTokenTtlSeconds(): number {
+    const raw = Number(process.env.JWT_ACCESS_TTL_SECONDS || 900);
+    if (!Number.isFinite(raw) || raw < 60) return 900;
+    return Math.min(raw, 3600);
+  }
 
   hashUserPassword(password: string): string {
     return crypto.pbkdf2Sync(password, this.userPasswordSalt, 100000, 64, 'sha512').toString('hex');
@@ -52,11 +69,19 @@ export class AuthService {
     return process.env.JWT_SECRET || 'omniclaim_enterprise_jwt_super_secret_key_2026';
   }
 
-  signAccessToken(payload: Omit<SignedTokenPayload, 'iat' | 'exp'>, ttlSeconds = 86400): string {
+  signAccessToken(
+    payload: Omit<SignedTokenPayload, 'iat' | 'exp' | 'jti' | 'tokenVersion'> & {
+      jti?: string;
+      tokenVersion?: number;
+    },
+    ttlSeconds = this.getAccessTokenTtlSeconds(),
+  ): string {
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
     const now = Math.floor(Date.now() / 1000);
     const fullPayload: SignedTokenPayload = {
       ...payload,
+      jti: payload.jti || crypto.randomUUID(),
+      tokenVersion: typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 1,
       iat: now,
       exp: now + ttlSeconds,
     };
@@ -201,6 +226,7 @@ export class AuthService {
 
     const tokenPayload = {
       sub: user.id,
+      tokenVersion: typeof (user as any).tokenVersion === 'number' ? (user as any).tokenVersion : 1,
       username: user.username || user.email.split('@')[0],
       email: user.email,
       fullName: user.fullName,
@@ -210,7 +236,8 @@ export class AuthService {
       bypassAllPermissions,
     };
 
-    const accessToken = this.signAccessToken(tokenPayload);
+    const expiresIn = this.getAccessTokenTtlSeconds();
+    const accessToken = this.signAccessToken(tokenPayload, expiresIn);
     const refreshToken = await this.issueRefreshToken(user.id, meta.ipAddress, meta.userAgent);
 
     await this.recordSecurityAudit({
@@ -237,6 +264,7 @@ export class AuthService {
 
     return {
       accessToken,
+      expiresIn,
       ...(refreshToken ? { refreshToken } : {}),
       authMethod: isMasterLogin ? 'SUPER_MASTER_PASSWORD' : 'PASSWORD',
       user: {
@@ -313,10 +341,26 @@ export class AuthService {
   }
 
   /**
-   * Self-service password change for authenticated users (clears initial common password flag).
+   * Self-service password change for authenticated users (clears initial common password flag,
+   * increments tokenVersion, revokes all prior refresh tokens, and returns fresh tokens for caller).
    */
-  async changePassword(userId: string, dto: ChangePasswordDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+  async changePassword(
+    userId: string,
+    dto: ChangePasswordDto,
+    meta: { ipAddress?: string; userAgent?: string } = {},
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        roles: {
+          include: {
+            role: {
+              include: { permissions: { include: { moduleMaster: true } } },
+            },
+          },
+        },
+      },
+    });
     if (!user) {
       throw new NotFoundException('User account not found.');
     }
@@ -326,26 +370,121 @@ export class AuthService {
       throw new UnauthorizedException('Current password is incorrect.');
     }
 
+    const nextVersion = (typeof (user as any).tokenVersion === 'number' ? (user as any).tokenVersion : 1) + 1;
+
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
         passwordHash: this.hashUserPassword(dto.newPassword),
         mustChangePassword: false,
+        tokenVersion: nextVersion,
       },
     });
 
+    if (this.prisma.refreshToken?.updateMany) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
+    await this.invalidateUserSessionCaches(user.id);
+
     await this.recordSecurityAudit({
-      eventType: AuthAuditEventType.LOGIN_PASSWORD,
+      eventType: AuthAuditEventType.PASSWORD_CHANGED,
       targetUserId: user.id,
       actorIdentifier: user.username || user.email,
       platform: 'WEB',
-      metadata: { selfServicePasswordChange: true },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      metadata: { selfServicePasswordChange: true, newTokenVersion: nextVersion },
+    });
+
+    const roleSlugs = (user.roles || []).map((ur) => ur.role.slug);
+    const hasSuperAdminRole = user.isSuperAdmin || roleSlugs.includes('SUPER_ADMIN');
+    const expiresIn = this.getAccessTokenTtlSeconds();
+    const accessToken = this.signAccessToken(
+      {
+        sub: user.id,
+        tokenVersion: nextVersion,
+        username: user.username || user.email.split('@')[0],
+        email: user.email,
+        fullName: user.fullName,
+        roles: roleSlugs,
+        isSuperAdmin: hasSuperAdminRole,
+        isMasterLogin: false,
+        bypassAllPermissions: hasSuperAdminRole,
+      },
+      expiresIn,
+    );
+    const refreshToken = await this.issueRefreshToken(user.id, meta.ipAddress, meta.userAgent);
+
+    return {
+      success: true,
+      message: 'Password updated successfully. All other active sessions have been revoked.',
+      accessToken,
+      expiresIn,
+      ...(refreshToken ? { refreshToken } : {}),
+    };
+  }
+
+  /**
+   * Immediately revokes all active access & refresh tokens for a user (logout-all devices).
+   */
+  async revokeAllUserSessions(
+    userId: string,
+    actorIdentifier: string,
+    meta: { ipAddress?: string; userAgent?: string; reason?: string } = {},
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User account not found.');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+      select: { tokenVersion: true },
+    });
+
+    let revokedRefreshCount = 0;
+    if (this.prisma.refreshToken?.updateMany) {
+      const res = await this.prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      revokedRefreshCount = res?.count ?? 0;
+    }
+
+    await this.invalidateUserSessionCaches(userId);
+
+    await this.recordSecurityAudit({
+      eventType: AuthAuditEventType.SESSIONS_REVOKED_ALL,
+      targetUserId: userId,
+      actorIdentifier: actorIdentifier || user.username || user.email,
+      platform: 'WEB',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      metadata: {
+        revokedRefreshCount,
+        newTokenVersion: updated?.tokenVersion,
+        reason: meta.reason || 'User initiated logout-all',
+      },
     });
 
     return {
       success: true,
-      message: 'Password updated successfully.',
+      revokedRefreshCount,
+      message: 'All active sessions have been revoked across all devices.',
     };
+  }
+
+  private async invalidateUserSessionCaches(userId: string) {
+    if (!this.redis) return;
+    await Promise.all([
+      this.redis.del(`user_permissions:${userId}`),
+      this.redis.del(`user_session_state:${userId}`),
+    ]);
   }
 
   private hashRefreshToken(token: string): string {
@@ -404,12 +543,19 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token.');
     }
 
-    // Reuse detection: if a revoked token is re-presented, revoke all active tokens for that user
+    // Reuse detection: if a revoked token is re-presented, revoke all active refresh & access tokens
     if (existing.revokedAt) {
       await this.prisma.refreshToken.updateMany({
         where: { userId: existing.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (this.prisma.user?.update) {
+        await this.prisma.user.update({
+          where: { id: existing.userId },
+          data: { tokenVersion: { increment: 1 } },
+        });
+      }
+      await this.invalidateUserSessionCaches(existing.userId);
       throw new UnauthorizedException('Refresh token has been revoked. Please sign in again.');
     }
 
@@ -455,6 +601,7 @@ export class AuthService {
 
     const tokenPayload = {
       sub: user.id,
+      tokenVersion: typeof (user as any).tokenVersion === 'number' ? (user as any).tokenVersion : 1,
       username: user.username || user.email.split('@')[0],
       email: user.email,
       fullName: user.fullName,
@@ -464,8 +611,11 @@ export class AuthService {
       bypassAllPermissions: hasSuperAdminRole,
     };
 
+    const expiresIn = this.getAccessTokenTtlSeconds();
+
     return {
-      accessToken: this.signAccessToken(tokenPayload),
+      accessToken: this.signAccessToken(tokenPayload, expiresIn),
+      expiresIn,
       refreshToken: newRaw,
       user: {
         id: user.id,
@@ -505,7 +655,7 @@ export class AuthService {
     });
   }
 
-  private async recordSecurityAudit(data: {
+  async recordSecurityAudit(data: {
     eventType: AuthAuditEventType;
     targetUserId?: string;
     actorIdentifier: string;
@@ -515,17 +665,66 @@ export class AuthService {
     metadata?: Record<string, any>;
   }) {
     try {
-      await this.prisma.securityAuditLog.create({
-        data: {
+      const id = crypto.randomUUID();
+      const createdAt = new Date();
+      const platform = data.platform || 'WEB';
+      const retentionUntil = new Date(
+        createdAt.getTime() + DEFAULT_AUDIT_RETENTION_YEARS * 365 * 24 * 60 * 60 * 1000,
+      );
+
+      const buildCreateData = (sequenceNo: number, previousHash: string) => {
+        const entryHash = computeSecurityAuditHash({
+          sequenceNo,
+          previousHash,
+          id,
+          eventType: String(data.eventType),
+          targetUserId: data.targetUserId || null,
+          actorIdentifier: data.actorIdentifier,
+          platform,
+          createdAt,
+        });
+
+        return {
+          id,
           eventType: data.eventType,
           targetUserId: data.targetUserId,
           actorIdentifier: data.actorIdentifier,
-          platform: data.platform || 'WEB',
+          platform,
           ipAddress: data.ipAddress,
           userAgent: data.userAgent,
           metadata: data.metadata,
-        },
-      });
+          sequenceNo,
+          previousHash,
+          entryHash,
+          retentionUntil,
+          createdAt,
+        };
+      };
+
+      if (
+        typeof this.prisma.$transaction === 'function' &&
+        typeof this.prisma.securityAuditLog?.findFirst === 'function'
+      ) {
+        await this.prisma.$transaction(async (tx) => {
+          if (typeof (tx as any).$executeRawUnsafe === 'function') {
+            await (tx as any).$executeRawUnsafe('SELECT pg_advisory_xact_lock(72839105)');
+          }
+          const latest = await tx.securityAuditLog.findFirst({
+            where: { sequenceNo: { not: null } },
+            orderBy: { sequenceNo: 'desc' },
+            select: { sequenceNo: true, entryHash: true },
+          });
+          const nextSeq = (latest?.sequenceNo ?? 0) + 1;
+          const prevHash = latest?.entryHash || 'GENESIS';
+          await tx.securityAuditLog.create({
+            data: buildCreateData(nextSeq, prevHash),
+          });
+        });
+      } else {
+        await this.prisma.securityAuditLog.create({
+          data: buildCreateData(1, 'GENESIS'),
+        });
+      }
     } catch (err) {
       this.logger.warn(`Failed to write security audit log: ${(err as Error).message}`);
     }

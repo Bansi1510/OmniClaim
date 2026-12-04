@@ -1,15 +1,28 @@
 import {
   Controller,
   Get,
-  Delete,
+  Post,
+  Body,
   Param,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsInt, IsOptional, Min } from 'class-validator';
 import { AuditService } from './audit.service';
 import { DynamicPermissionsGuard } from '../../common/guards/dynamic-permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+
+class ArchiveAuditLogsDto {
+  @ApiPropertyOptional({
+    example: 365,
+    description: 'Archive unarchived logs older than N days (minimum 90 days). If omitted, archives only logs past retentionUntil.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(90)
+  olderThanDays?: number;
+}
 
 @ApiTags('Global HTTP Activity & Change Audit Logs')
 @ApiBearerAuth()
@@ -31,6 +44,7 @@ export class AuditController {
   @ApiQuery({ name: 'statusGroup', required: false, enum: ['ALL', 'SUCCESS', 'ERROR'] })
   @ApiQuery({ name: 'fromDate', required: false })
   @ApiQuery({ name: 'toDate', required: false })
+  @ApiQuery({ name: 'includeArchived', required: false, type: Boolean })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   getActivityLogs(
@@ -42,6 +56,7 @@ export class AuditController {
     @Query('statusGroup') statusGroup?: 'ALL' | 'SUCCESS' | 'ERROR',
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @Query('includeArchived') includeArchived?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
@@ -56,6 +71,7 @@ export class AuditController {
       statusGroup,
       fromDate,
       toDate,
+      includeArchived: includeArchived === 'true' || includeArchived === '1',
       page: Number.isFinite(parsedPage) ? parsedPage : 1,
       limit: Number.isFinite(parsedLimit) ? parsedLimit : 50,
     });
@@ -68,17 +84,28 @@ export class AuditController {
     return this.auditService.getStats();
   }
 
+  @Get('integrity/verify')
+  @RequirePermissions('audit:read')
+  @ApiOperation({
+    summary: 'Cryptographically verify the SHA-256 tamper-evident hash chain across SystemActivityAuditLog & SecurityAuditLog',
+  })
+  verifyIntegrity() {
+    return this.auditService.verifyAuditIntegrity();
+  }
+
+  @Post('retention/archive')
+  @RequirePermissions('superadmin:access')
+  @ApiOperation({
+    summary: 'Mark retention-eligible audit logs as archived without deleting any audit records (Super Admin only)',
+  })
+  archiveExpiredLogs(@Body() dto: ArchiveAuditLogsDto) {
+    return this.auditService.archiveExpiredLogs(dto?.olderThanDays);
+  }
+
   @Get('logs/:id')
   @RequirePermissions('audit:read')
   @ApiOperation({ summary: 'Inspect complete detail and old->new JSON diff of a single audit log entry' })
   getActivityLogDetail(@Param('id') id: string) {
     return this.auditService.getLogById(id);
-  }
-
-  @Delete('logs/:id')
-  @RequirePermissions('superadmin:access')
-  @ApiOperation({ summary: 'Delete a specific audit log entry (Super Admin only)' })
-  deleteActivityLog(@Param('id') id: string) {
-    return this.auditService.deleteLog(id);
   }
 }

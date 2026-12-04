@@ -1,6 +1,7 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+// Legacy keys scrubbed automatically — access & refresh tokens are NEVER persisted in localStorage
 export const TOKEN_STORAGE_KEY = 'omniclaim_access_token';
 export const REFRESH_TOKEN_STORAGE_KEY = 'omniclaim_refresh_token';
 export const SESSION_STORAGE_KEY = 'omniclaim_auth_session_v2';
@@ -16,35 +17,57 @@ export interface ApiResponse<T = any> {
   errorData?: any;
 }
 
+// Short-lived (15m) access token kept strictly in JS memory (XSS-resistant; paired with HttpOnly omniclaim_rt cookie)
+let inMemoryAccessToken: string | null = null;
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  inMemoryAccessToken = token || null;
+  if (typeof window !== 'undefined') {
+    // Scrub any legacy localStorage token artifacts immediately
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
+}
+
+export function clearAccessToken(): void {
+  inMemoryAccessToken = null;
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
+}
+
 function buildAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+  if (inMemoryAccessToken) {
+    headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
   }
 
   return headers;
 }
 
-let inFlightRefreshPromise: Promise<boolean> | null = null;
+let inFlightRefreshPromise: Promise<{ ok: boolean; user?: any; accessToken?: string }> | null = null;
 
 function clearAuthAndNotify() {
+  clearAccessToken();
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(TOKEN_STORAGE_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   localStorage.removeItem(SESSION_STORAGE_KEY);
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
 }
 
-async function tryRefreshAccessToken(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-  if (!refreshToken) return false;
+export async function refreshSessionViaCookie(): Promise<{
+  ok: boolean;
+  user?: any;
+  accessToken?: string;
+}> {
+  if (typeof window === 'undefined') return { ok: false };
 
   if (inFlightRefreshPromise) {
     return inFlightRefreshPromise;
@@ -52,19 +75,24 @@ async function tryRefreshAccessToken(): Promise<boolean> {
 
   inFlightRefreshPromise = (async () => {
     try {
+      // One-time migration fallback if a user still had a legacy localStorage refresh token before Phase 0 upgrade
+      const legacyRt = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify(legacyRt ? { refreshToken: legacyRt } : {}),
         cache: 'no-store',
       });
-      if (!res.ok) return false;
+      // Always scrub legacy localStorage keys regardless of outcome
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+
+      if (!res.ok) return { ok: false };
       const json = await res.json();
-      if (!json?.accessToken) return false;
-      localStorage.setItem(TOKEN_STORAGE_KEY, json.accessToken);
-      if (json.refreshToken) {
-        localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, json.refreshToken);
-      }
+      if (!json?.accessToken) return { ok: false };
+
+      setAccessToken(json.accessToken);
       if (json.user) {
         const u = json.user;
         localStorage.setItem(
@@ -82,9 +110,9 @@ async function tryRefreshAccessToken(): Promise<boolean> {
           }),
         );
       }
-      return true;
+      return { ok: true, user: json.user, accessToken: json.accessToken };
     } catch {
-      return false;
+      return { ok: false };
     } finally {
       inFlightRefreshPromise = null;
     }
@@ -101,6 +129,7 @@ async function executeFetch<T = any>(
 ): Promise<ApiResponse<T>> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
+    credentials: 'include',
     headers: {
       ...buildAuthHeaders(),
       ...(extraHeaders || {}),
@@ -149,8 +178,8 @@ export async function apiRequest<T = any>(
       !path.startsWith('/api/v1/auth/refresh') &&
       !path.startsWith('/api/v1/auth/logout')
     ) {
-      const refreshed = await tryRefreshAccessToken();
-      if (refreshed) {
+      const refreshed = await refreshSessionViaCookie();
+      if (refreshed.ok) {
         return await executeFetch<T>(method, path, body, extraHeaders);
       }
       clearAuthAndNotify();
