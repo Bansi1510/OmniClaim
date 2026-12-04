@@ -28,14 +28,30 @@ async function exportTable(name, queryFn) {
 async function main() {
   console.log('Exporting OmniClaim database tables to JSON (without timestamps)...');
 
-  await exportTable('permissions', () =>
-    prisma.permission.findMany({ orderBy: [{ module: 'asc' }, { slug: 'asc' }] }),
-  );
+  await exportTable('permissions', async () => {
+    const rights = await prisma.moduleMaster.findMany({
+      where: { type: '3' },
+      include: { parent: { include: { parent: true } } },
+      orderBy: [{ slug: 'asc' }],
+    });
+    return rights
+      .map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        groupName: p.parent?.parent?.name || 'Operations',
+        module: p.parent?.name || (p.slug || '').split(':')[0].toUpperCase(),
+        displayName: p.name,
+        description: p.description || p.name,
+      }))
+      .sort((a, b) =>
+        `${a.groupName}:${a.module}:${a.slug}`.localeCompare(`${b.groupName}:${b.module}:${b.slug}`),
+      );
+  });
   await exportTable('roles', () =>
     prisma.role.findMany({ orderBy: { slug: 'asc' } }),
   );
   await exportTable('role_permissions', () =>
-    prisma.rolePermission.findMany({ orderBy: [{ roleId: 'asc' }, { permissionId: 'asc' }] }),
+    prisma.rolePermission.findMany({ orderBy: [{ roleId: 'asc' }, { moduleMasterId: 'asc' }] }),
   );
   await exportTable('dynamic_menus', () =>
     prisma.dynamicMenuItem.findMany({ orderBy: [{ sortOrder: 'asc' }, { menuKey: 'asc' }] }),

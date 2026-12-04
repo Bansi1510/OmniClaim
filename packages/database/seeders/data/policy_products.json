@@ -34,6 +34,8 @@
     "addonsJson": [
       "Pillion Rider Cover"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -71,6 +73,8 @@
       "Zero Depreciation",
       "Helmet & Gear Cover"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -108,6 +112,8 @@
       "Passenger Personal Accident",
       "Towing & Recovery"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -147,6 +153,8 @@
     "addonsJson": [
       "Roadside Assistance"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -190,6 +198,8 @@
       "Rental Car",
       "Key Replacement"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -234,6 +244,8 @@
       "Roadside Assistance",
       "Engine Protection"
     ],
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -263,6 +275,8 @@
     "eligibilityJson": null,
     "exclusionsJson": null,
     "addonsJson": null,
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -292,6 +306,8 @@
     "eligibilityJson": null,
     "exclusionsJson": null,
     "addonsJson": null,
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -321,6 +337,8 @@
     "eligibilityJson": null,
     "exclusionsJson": null,
     "addonsJson": null,
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   },
   {
@@ -350,6 +368,8 @@
     "eligibilityJson": null,
     "exclusionsJson": null,
     "addonsJson": null,
+    "isAssetImageRequired": false,
+    "imageRequirementConfig": null,
     "isActive": true
   }
 ]

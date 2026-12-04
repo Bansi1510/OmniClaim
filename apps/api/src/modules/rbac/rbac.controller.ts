@@ -8,6 +8,7 @@ import {
   Body,
   Query,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { RbacService } from './rbac.service';
@@ -25,7 +26,10 @@ export class RbacController {
 
   @Get('navigation-menu')
   @ApiOperation({ summary: 'Get dynamic navigation menu filtered by user permissions (college erp GET /menu)' })
-  async getNavigationMenu(@CurrentUser() user: AuthenticatedUser) {
+  async getNavigationMenu(@CurrentUser() user?: AuthenticatedUser) {
+    if (!user?.id) {
+      throw new UnauthorizedException('Valid Bearer JWT token is required.');
+    }
     return this.rbacService.getNavigationMenuForUser(user.id);
   }
 
@@ -110,7 +114,10 @@ export class RbacController {
 
   @Get('user-permissions')
   @ApiOperation({ summary: 'Get current logged-in user permissions array (college erp GET /permission)' })
-  async getCurrentUserPermissions(@CurrentUser() user: AuthenticatedUser) {
+  async getCurrentUserPermissions(@CurrentUser() user?: AuthenticatedUser) {
+    if (!user?.id) {
+      throw new UnauthorizedException('Valid Bearer JWT token is required.');
+    }
     return this.rbacService.getUserPermissions(user.id);
   }
 

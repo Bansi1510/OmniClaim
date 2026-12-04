@@ -21,8 +21,10 @@ class ClaimAnalysisRequest(BaseModel):
     claimNumber: str
     incidentTimestamp: datetime
     incidentGps: GPSCoord
+    assetCategory: str = "VEHICLE"
     evidenceImages: List[EvidenceImageInput]
     billDocuments: List[BillDocumentInput]
+    baselineImages: Optional[List[Dict[str, Any]]] = None
     callbackUrl: Optional[str] = None
 
 class BoundingBox(BaseModel):
@@ -61,3 +63,4 @@ class ClaimAnalysisResult(BaseModel):
     damages: List[DetectedDamageOutput]
     billItems: List[BillLineItemOutput]
     imageFeatures: List[ImageFeatureOutput]
+    baselineComparison: Optional[List[Any]] = None

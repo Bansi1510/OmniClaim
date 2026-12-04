@@ -223,7 +223,7 @@ export interface DynamicStoreContextType extends DynamicStoreState {
 
   addClaim: (claim: Omit<DynamicClaim, 'id' | 'version'>) => DynamicClaim;
   updateClaim: (id: string, patch: Partial<DynamicClaim>) => void;
-  deleteClaim: (id: string) => void;
+  deleteClaim: (id: string) => Promise<ApiResponse>;
 
   addPolicy: (policy: Omit<PolicyMasterDto, 'id'>) => void;
   updatePolicy: (id: string, patch: Partial<PolicyMasterDto>) => void;
@@ -510,7 +510,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Users CRUD -> Real NestJS + Neon DB
   const addUser = useCallback(
     (u: Omit<DynamicUser, 'id' | 'assignedAt'>): DynamicUser => {
-      const tempId = `u-${Date.now()}`;
+      const tempId = nextTempId('u');
       const created: DynamicUser = { ...u, id: tempId, assignedAt: new Date().toISOString().slice(0, 10) };
       setState((prev) => ({ ...prev, users: [created, ...prev.users] }));
       syncCreate(
@@ -567,7 +567,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Roles & Permissions CRUD -> Real NestJS + Neon DB
   const addRole = useCallback(
     (r: Omit<DynamicRole, 'id'>): DynamicRole => {
-      const tempId = `role-${Date.now()}`;
+      const tempId = nextTempId('role');
       const created: DynamicRole = { ...r, id: tempId };
       setState((prev) => ({ ...prev, roles: [...prev.roles, created] }));
       syncCreate(
@@ -635,7 +635,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
 
   const addPermission = useCallback(
     (perm: Omit<DynamicPermission, 'id'>) => {
-      const tempId = `p-${Date.now()}`;
+      const tempId = nextTempId('p');
       setState((prev) => ({
         ...prev,
         permissionsCatalog: [...prev.permissionsCatalog, { ...perm, id: tempId }],
@@ -689,7 +689,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Claims CRUD -> Real NestJS + Neon DB
   const addClaim = useCallback(
     (c: Omit<DynamicClaim, 'id' | 'version'>): DynamicClaim => {
-      const tempId = `clm-${Date.now()}`;
+      const tempId = nextTempId('clm');
       const created: DynamicClaim = { ...c, id: tempId, version: 1 };
       setState((prev) => ({ ...prev, claims: [created, ...prev.claims] }));
       const matchedAdjuster = state.users.find((u) => u.fullName === c.adjuster);
@@ -749,9 +749,12 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteClaim = useCallback(
-    (id: string) => {
-      setState((prev) => ({ ...prev, claims: prev.claims.filter((c) => c.id !== id) }));
-      syncEntityMutation('DELETE', id, (rid) => `/api/v1/claims/${rid}`);
+    async (id: string): Promise<ApiResponse> => {
+      const res = await syncEntityMutation('DELETE', id, (rid) => `/api/v1/claims/${rid}`);
+      if (res.ok) {
+        setState((prev) => ({ ...prev, claims: prev.claims.filter((c) => c.id !== id) }));
+      }
+      return res;
     },
     [syncEntityMutation]
   );
@@ -759,7 +762,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Policies CRUD -> Real NestJS + Neon DB
   const addPolicy = useCallback(
     (p: Omit<PolicyMasterDto, 'id'>) => {
-      const tempId = `pol-${Date.now()}`;
+      const tempId = nextTempId('pol');
       setState((prev) => ({ ...prev, policies: [{ ...p, id: tempId }, ...prev.policies] }));
       syncCreate(
         tempId,
@@ -818,7 +821,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Parts Catalog CRUD -> Real NestJS + Neon DB
   const addPart = useCallback(
     (p: Omit<VehiclePartCatalogDto, 'id'>) => {
-      const tempId = `prt-${Date.now()}`;
+      const tempId = nextTempId('prt');
       setState((prev) => ({ ...prev, partsCatalog: [{ ...p, id: tempId }, ...prev.partsCatalog] }));
       syncCreate(
         tempId,
@@ -882,7 +885,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Depreciation Rules CRUD -> Real NestJS + Neon DB
   const addDepreciationRule = useCallback(
     (r: Omit<DepreciationRuleDto, 'id'>) => {
-      const tempId = `dep-${Date.now()}`;
+      const tempId = nextTempId('dep');
       setState((prev) => ({ ...prev, depreciationRules: [...prev.depreciationRules, { ...r, id: tempId }] }));
       syncCreate(
         tempId,
@@ -934,7 +937,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Automation Rules CRUD -> Real NestJS + Neon DB
   const addAutomationRule = useCallback(
     (r: Omit<AutomationRuleDto, 'id'>) => {
-      const tempId = `ar-${Date.now()}`;
+      const tempId = nextTempId('ar');
       setState((prev) => ({ ...prev, automationRules: [...prev.automationRules, { ...r, id: tempId }] }));
       syncCreate(
         tempId,
@@ -990,7 +993,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Garages CRUD -> Real NestJS + Neon DB
   const addGarage = useCallback(
     (g: Omit<RepairGarageDto, 'id'>) => {
-      const tempId = `grg-${Date.now()}`;
+      const tempId = nextTempId('grg');
       setState((prev) => ({ ...prev, garages: [{ ...g, id: tempId }, ...prev.garages] }));
       syncCreate(
         tempId,
@@ -1050,7 +1053,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Dynamic Menus CRUD -> Real NestJS + Neon DB
   const addMenu = useCallback(
     (m: Omit<DynamicMenuItemDto, 'id'>) => {
-      const tempId = `m-${Date.now()}`;
+      const tempId = nextTempId('m');
       setState((prev) => ({ ...prev, menus: [...prev.menus, { ...m, id: tempId }] }));
       syncCreate(
         tempId,
@@ -1136,7 +1139,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Settings CRUD -> Real NestJS + Neon DB
   const upsertSetting = useCallback(
     (s: Omit<SystemSettingDto, 'id' | 'updatedAt'> & { id?: string }) => {
-      const tempId = s.id || `set-${Date.now()}`;
+      const tempId = s.id || nextTempId('set');
       setState((prev) => {
         const exists = prev.settings.find((item) => item.id === s.id || item.key === s.key);
         if (exists) {
@@ -1186,7 +1189,7 @@ export function DynamicStoreProvider({ children }: { children: ReactNode }) {
   // Ledger Accounts & Journals CRUD -> Real NestJS + Neon DB
   const addLedgerAccount = useCallback(
     (a: Omit<DynamicLedgerAccount, 'id'>) => {
-      const tempId = `la-${Date.now()}`;
+      const tempId = nextTempId('la');
       setState((prev) => ({ ...prev, ledgerAccounts: [...prev.ledgerAccounts, { ...a, id: tempId }] }));
       syncCreate(
         tempId,

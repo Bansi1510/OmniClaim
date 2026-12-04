@@ -3,8 +3,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 import { usePermissions } from '@/hooks/use-permissions';
+import { useDynamicStore } from '@/hooks/use-dynamic-store';
 import {
   ShieldCheck,
   Car,
@@ -72,6 +73,7 @@ const CAT_ICONS: Record<string, React.ReactNode> = {
 
 export default function PolicyApplyPage() {
   const { userName, userEmail } = usePermissions();
+  const { isBackendConnected } = useDynamicStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [categories, setCategories] = useState<PolicyCategory[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>('AUTO');
@@ -134,6 +136,13 @@ export default function PolicyApplyPage() {
 
   useEffect(() => {
     loadCatalog();
+  }, [loadCatalog, isBackendConnected]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => loadCatalog();
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [loadCatalog]);
 
   const handleSelectProduct = (prod: PolicyProduct, catCode: string) => {

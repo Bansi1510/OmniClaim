@@ -1,78 +1,89 @@
-# OmniClaim Enterprise — Complete Zero-to-End System Architecture & Functional Report
+# OmniClaim — Complete Enterprise Project Report
+
+**Platform:** OmniClaim Insurance Policy, Claims, AI Perception & Dynamic RBAC Suite  
+**Architecture:** Turborepo + pnpm Monorepo (Next.js 15 · NestJS 10 · FastAPI Python · Expo 52 · Prisma 6 · PostgreSQL 16 + `pgvector` · Redis 7)
 
 ---
 
-## 1. Executive Overview & Domain Vision
+## 1. Executive Summary
 
-**OmniClaim Enterprise** is a full-stack, multi-platform InsurTech policy and claims automation platform built as a Turborepo monorepo. It spans policy catalog configuration (`Category → Vehicle Type → Policy Product`), policy underwriting and issuance, live camera-guided claim evidence intake, AI visual damage detection and invoice OCR, automated "phantom repair" bill reconciliation, deterministic actuarial depreciation math, multi-factor fraud scoring (`pgvector` + geospatial telemetry), Straight-Through Processing (STP) advisory recommendations, and strict double-entry GAAP/IFRS accounting with cryptographic settlement vouchers.
+OmniClaim is a full-stack insurance operations platform engineered for end-to-end **Policy Origination**, **Underwriting**, **Evidence Capture**, **AI Damage & Invoice Reconciliation**, **Actuarial Payout Valuation**, **Fraud Detection**, **Double-Entry Financial Settlement**, and **Runtime-Configurable Enterprise RBAC**.
 
-### Core Design Pillars
-1. **100% Role-Wise Enterprise System (Dynamic Runtime RBAC)**: Every sidebar section (**Operations** and **Administration**), route, grid column, modal field, export button, row action, and backend endpoint is dynamically permission-gated and role-scoped. Roles, permissions, vehicle types, and sidebar menus are configurable at runtime.
-2. **Enterprise DataGrid Across All Modules**: Lists across the web portal use a unified `@tanstack/react-table` v8 `DataGrid` with `5, 10, 25, 50, All` pagination, column filters, header distinct-value checklists, drag-to-group, column chooser, CSV/Excel export, and role-gated `GridActionMenu`.
-3. **Zero-Trust Claim Capture & Verification**: Browser evidence capture uses a 7-step live camera workflow (no customer gallery upload), validated on the backend via image magic bytes, SHA-256 checksums, server timestamps, and customer ownership enforcement. Garage repair bills are cross-checked against AI-detected physical damage to deduct **Phantom Repairs**.
-4. **Strict Authentication & Onboarding Hygiene**: Direct role switching and one-click user impersonation are removed. New team accounts created under any role receive a guaranteed unique username and a common initial password (`OmniClaim@123`), with `mustChangePassword: true` prompting a mandatory self-service password change upon first login (`POST /api/v1/auth/change-password`).
-5. **Strict Mathematical & Financial Invariants**: Deterministic `Decimal` actuarial math, Optimistic Concurrency Control (`version` lock) on the Claim FSM, idempotent policy payments (`POLPAY-*`) and claim settlements (`SETTLE-*`), equal-and-opposite double-entry journal reversals, and `SUM(DEBIT) === SUM(CREDIT)` invariants.
-6. **Complete Forensic Auditability**: Every HTTP request (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and entity mutation is logged to `SystemActivityAuditLog` with actor identity, redacted payloads, `oldValues`, `newValues`, and field diffs.
+Every core master dataset—roles, permissions, navigation menus, policy categories, vehicle types, policy products, vehicle parts, depreciation rules, STP/fraud automation rules, repair garages, and system settings—is persisted in PostgreSQL and managed dynamically without code deployments.
 
 ---
 
-## 2. Monorepo Structure & Verified Tech Stack
+## 2. Platform Scale at a Glance
 
-**Orchestration**: `pnpm@9.15.4` workspaces + `turbo` (`^2.3.3`) + `TypeScript 5.7.2`.
-
-| Workspace / Package | Path | Tech Stack & Responsibilities |
+| Layer | Technology | Implemented Inventory |
 | :--- | :--- | :--- |
-| **Web Portal** | `apps/web` | **Next.js 15.1.6** (App Router, `25` routes), **React 19**, Tailwind CSS 3.4 (`postcss.config.js`, Light default + Light/Dark navbar toggle), Radix UI, `lucide-react`, `@tanstack/react-table` v8.11 (`5, 10, 25, 50, All` pagination). |
-| **Core Backend API** | `apps/api` | **NestJS 10.4**, Prisma Client, **PostgreSQL 16 + `pgvector`**, **Redis 7** (with memory fallback), `decimal.js`, `@nestjs/swagger` (OpenAPI `/api/docs`), `class-validator`/`class-transformer`, Jest (`9` suites / `54` tests passing). |
-| **AI Inference Service** | `apps/ai-service` | **Python FastAPI 0.115+**, Uvicorn, Pydantic v2, **YOLOv8**, **PaddleOCR**, OpenCV, `imagehash` (64-bit pHash), 512-d embeddings, HMAC-SHA256 webhook callbacks *(not executed locally when Python is absent)*. |
-| **Mobile App** | `apps/mobile` | **Expo ~52.0.0**, **React Native 0.76.2**, `expo-camera`, `expo-location`, `expo-sensors` (gyroscope), offline evidence queue, sensor telemetry. |
-| **Database Layer** | `packages/database` | Prisma schema (`schema.prisma` with `pgvector`, **45 live tables**), **6 forward-only SQL migrations**, idempotent `seed-engine.ts`. |
-| **Shared Types** | `packages/shared-types` | Shared TypeScript DTOs, domain enums, and role presets. |
+| **Database** | PostgreSQL 16 + `pgvector` + Prisma 6 | **48 Models**, **17 Enums**, **14 Forward-Only Migrations**, **12 JSON Seed Snapshots** |
+| **Core API** | NestJS 10 + Express + Swagger | **19 Modules**, **9 Controllers**, **123+ REST & SSE Endpoints**, RFC 7807 + `409 DEPENDENCY_EXISTS` |
+| **RBAC System** | College-ERP Tri-Level `ModuleMaster` | **2 Groups**, **12 Modules**, **41 Granular Rights**, **6 System Roles**, **27 Sidebar Menus** |
+| **Web Portal** | Next.js 15 (App Router) + React 19 | **25 Routes** (including 8 dedicated `/master-setup/*` portals), **18+ Shared/Domain Components** |
+| **AI Service** | FastAPI + YOLOv8 + PaddleOCR | Asynchronous multi-modal damage/OCR/baseline pipeline + HMAC-SHA256 signed callbacks |
+| **Mobile App** | Expo 52 + React Native 0.76 | Guided sensor-validated camera capture, offline sync queue, live claim tracking, admin view |
+| **Automated QA** | Jest + ts-jest + pytest | **9 API Jest Suites (54/54 tests passing)** + FastAPI inference test suite |
 
 ---
 
-## 3. Completed System Modules & Recent Enhancements
+## 3. Core Functional Domains
 
-### 3.1 Phase 1 Enterprise Hardening
-- Mandatory HS256 Bearer JWT authentication across all protected endpoints (`DynamicPermissionsGuard`), removing insecure header fallbacks.
-- Refresh token rotation & reuse detection (`RefreshToken` table).
-- Strict policyholder ownership scoping on claims, policies, policy applications, evidence downloads, and `/super-admin/bootstrap`.
-- Full Claim FSM (`DRAFT` → `SUBMITTED` → ... → `SETTLED` / `PAYMENT_PENDING` / `PAYMENT_FAILED` / `DISPUTED` / `REOPENED`) with OCC `version` checks, supplements/disputes/reopening endpoints, idempotent settlements, equal-and-opposite ledger journal reversals, DB-driven actuarial rules, advisory-only STP output, and strict HMAC-SHA256 webhook verification.
+### 3.1 Policy Catalog, Applications & Underwriting
+- **Configurable Hierarchy**: `PolicyCategory` (e.g., `AUTO`, `HOME`, `HEALTH`, `TRAVEL`, `COMMERCIAL`) → `VehicleType` (e.g., `CAR`, `BIKE`, `TRUCK`) → `PolicyProduct` (annual rates, coverage bounds, deductibles, add-ons, exclusions).
+- **End-to-End Application Flow**: Draft creation → document uploads → submission → underwriting decision (`APPROVED`, `DECLINED`, `NEEDS_INFO`) → decimal-safe `InsuranceQuote` generation → quote accept/reject → idempotent `PolicyPayment` → instant `Policy` issuance.
+- **Issued Lifecycle**: Mid-term endorsements (`PolicyEndorsement`), 12-month renewals (`PolicyRenewal`), and audited cancellations.
 
-### 3.2 Policy Application, Underwriting & Issuance System
-- Hierarchical catalog: `PolicyCategory` (`AUTO`, `HEALTH`, `HOME`, `LIFE`, `TRAVEL`) → `VehicleType` (`CAR`, `BIKE`, `BUS`) → `PolicyProduct` (multiple plans per vehicle type, eligibility/add-ons/exclusions JSON).
-- 5-step customer wizard (`/policies/apply`), versioned document metadata, Decimal quotes, Underwriting Review Queue (`/underwriting`), idempotent `PolicyPayment`, instant `Policy` issuance, endorsements, renewals, and cancellations (`/policies`).
+### 3.2 Claims Lifecycle, Evidence Capture & Supplements
+- **Strict Finite State Machine (FSM)**: Enforces deterministic state transitions (`DRAFT`, `SUBMITTED`, `TRIAGE_PENDING`, `AI_PROCESSING`, `MANUAL_REVIEW`, `APPROVED`, `SETTLED`, `REJECTED`, `CLOSED`) with **optimistic concurrency control** (`version` check) and full transition logging (`ClaimTransitionLog`).
+- **Evidence & Live Camera Capture**: Policyholders and adjusters capture photos via live camera (`LiveCameraCapture` / mobile `GuidedCameraScreen`) with sensor/timestamp metadata, stored in `ClaimEvidence` and served via authorized download endpoints.
+- **Supplements & Reopen**: Post-initial repair supplements (`ClaimSupplement`) with approval/rejection review (`PATCH /api/v1/claims/:id/supplements/:supplementId/review`) and audited claim reopening (`POST /api/v1/claims/:id/reopen`).
+- **Adjuster Presence Locking**: Distributed Redis/DB claim lease (`ClaimLock`) preventing simultaneous edits by multiple adjusters, with Super Admin force-unlock (`presence:unlock`).
 
-### 3.3 Feature 1 — Guided Live Camera Claim Evidence Capture
-- Customer-facing 7-step camera capture (`apps/web/components/claims/live-camera-capture.tsx`) on `/claims/[id]` with framing overlay, blur/darkness warnings, retake/confirm preview, and zero customer gallery picker.
-- NestJS endpoints `POST /api/v1/claims/:id/evidence/capture`, `POST /api/v1/claims/:id/evidence/staff-upload` (requiring `claims:update` and `exceptionReason`), and `GET /api/v1/claims/:id/evidence/:evidenceId/file` with JPEG/PNG/WEBP magic-byte validation, max 8 MB cap, SHA-256 checksums, server timestamps, disk persistence in `apps/api/uploads/evidence/<claimId>/`, and `ClaimAuditLog` entries.
-- *Limitation note*: Browser camera capture prevents casual gallery selection in standard UI flows, though client-side APIs cannot provide absolute proof against virtual camera drivers; server-side magic bytes, checksums, and audit trails harden persistence.
+### 3.3 AI Perception, Phantom-Bill Reconciliation & Actuarial Valuation
+- **Multi-Modal AI Analysis (`apps/ai-service`)**: Runs YOLOv8 damage detection (`DetectedDamage`), PaddleOCR repair estimate parsing (`BillLineItem`), perceptual image feature extraction (`pgvector` embeddings), and baseline asset comparison (`AIDamageAssessment`), delivering HMAC-SHA256 verified results to `POST /api/v1/webhooks/ai-completion`.
+- **Reconciliation Engine**: Cross-checks garage bill line items against AI-verified damages, flagging unverified ("phantom") parts with automated deductions while supporting audited manual adjuster overrides (`claims:override_reconciliation`).
+- **Actuarial Engine (`decimal.js`)**: Applies material- and vehicle-age-based `DepreciationRule` tiers, deductible subtraction, and coverage limit caps to produce reproducible `ActuarialAssessment` waterfalls.
 
-### 3.4 Auth, Password Hygiene & Sidebar Master Setup
-- Removed direct role switcher (`RoleSwitcher`), top-bar `Switch Account`, and `/api/v1/auth/impersonate/:userId` (along with UI impersonation triggers).
-- Reorganized sidebar navigation (`apps/web/components/layout/sidebar.tsx` + DB `DynamicMenuItem`) into **Operations** and **Administration** sections, moving **Master Setup** into a collapsible sidebar dropdown linking to `/master-setup?section=...` (`users`, `roles`, `categories`, `vehicleTypes`, `products`, `garages`, `parts`).
-- Role-based user creation generates unique usernames + common initial password (`OmniClaim@123`) with `mustChangePassword: true` and an automatic/on-demand **Change Password** modal (`POST /api/v1/auth/change-password`).
+### 3.4 Fraud Detection, STP & Double-Entry GAAP Ledger
+- **Fraud Scorecard**: Combines deterministic rule indicators, duplicate/similar image `pgvector` cosine similarity, and risk weights into a composite `FraudScorecard` (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) with audited SIU overrides (`fraud:override`).
+- **Straight-Through Processing (STP)**: Evaluates configurable `AutomationRule` thresholds so low-risk, verified claims can auto-approve and fast-track settlement.
+- **Double-Entry Financial Ledger**: Generates idempotent, balanced debit/credit `LedgerJournalEntry` vouchers across `LedgerAccount` chart of accounts and issues `SettlementVoucher` + `PaymentDisbursement` records.
+
+### 3.5 Enterprise Tri-Level RBAC & Dynamic Navigation (College-ERP Standard)
+- **Three-Level Hierarchy (`ModuleMaster`)**: `Group (type='1')` → `Module (type='2')` → `Right (type='3', slug='<module>:<action>')`.
+- **Role Hierarchy**: `Role` includes `level`, `isSystemAdmin`, `isAdmin`, `systemDefault`, and `isSystem` protection, joined to rights via `RolePermission (roleId, moduleMasterId)`.
+- **Security Enforcement**:
+  - Backend: `DynamicPermissionsGuard` validates HS256 JWT tokens, caches resolved user permission sets in Redis (with in-memory fallback), grants wildcard `*` to Super Admins / Master Sessions, and checks `@RequirePermissions(...)`.
+  - Frontend: `PermissionsProvider` validates live JWT claims on mount, `apiRequest` auto-rotates expired access tokens via `POST /api/v1/auth/refresh`, `AppShell` redirects unauthenticated/expired sessions cleanly to `/login`, and `Sidebar` renders 27 DB-backed menus dynamically filtered by user rights.
+- **Account Provisioning & Password Hygiene**: Admin-created users receive auto-generated unique usernames, a common initial password (`OmniClaim@123`), and `mustChangePassword: true` forcing a self-service password change modal on first login.
+
+### 3.6 Global UX Standards & Referential Integrity
+- **Enterprise `DataGrid`**: Built on TanStack Table v8 with column filter rows, header distinct-value popovers, drag-to-group, column chooser, global search, CSV/Excel export, pagination, and role-gated action menus.
+- **Global Systems**: `ToastProvider`, `GlobalLoader` variants (`GlobalLoader`, `PageLoader`, `SectionLoader`, `ButtonLoader`, `LoadingOverlay`, `UploadProgress`), persistent `NotificationsModule` (REST + SSE + navbar bell), and `ConfirmDeleteModal`.
+- **Safe Dependency Deletion (`409 DEPENDENCY_EXISTS`)**: Deleting parent entities with active children (Roles with users, Categories with vehicle types/products, Vehicle Types with products, Products with applications) throws `DependencyConflictException` (`HTTP 409`). `GlobalHttpExceptionFilter` preserves `errorCode`, `parentType`, `childType`, `childCount`, and `childManagementPath` inside the RFC 7807 payload so `ConfirmDeleteModal` guides admins directly to the child management route.
 
 ---
 
-## 4. Database Schema (45 PostgreSQL Tables, 6 Migrations)
+## 4. Verification Summary
 
-1. `20261126000000_init_omniclaim_enterprise` — Initial 30 RBAC, Claims, Fraud, Actuarial, Ledger & Master tables (`pgvector` enabled).
-2. `20261126010000_add_system_activity_audit_log` — `SystemActivityAuditLog`.
-3. `20261127000000_phase1_enterprise_hardening` — Extended `ClaimStatus`, `RefreshToken`, `ClaimSupplement`, `PaymentDisbursement`, versioning/review columns.
-4. `20261127010000_add_policy_application_system` — `PolicyCategory`, `PolicyProduct`, `PolicyApplication`, `PolicyApplicationDocument`, `InsuranceQuote`, `UnderwritingReview`, `PolicyPayment`, `PolicyEndorsement`, `PolicyRenewal`.
-5. `20261127020000_feature1_camera_and_feature2_vehicle_types` — `VehicleType`, `ClaimEvidence` capture metadata & checksum columns, `PolicyProduct` vehicle hierarchy/addons/exclusions.
-6. `20261127030000_user_must_change_password` — `User.mustChangePassword`.
+| Check | Command / Target | Outcome |
+| :--- | :--- | :--- |
+| Database Package Build | `pnpm --filter @omniclaim/database build` | Passed (`tsc` exit `0`) |
+| Backend Unit & Integration Tests | `pnpm --filter @omniclaim/api test` | **9/9 suites, 54/54 tests passed** |
+| Backend Production Build | `pnpm --filter @omniclaim/api build` | Passed (`nest build` exit `0`) |
+| Frontend Production Build | `pnpm --filter @omniclaim/web build` | Passed (`25/25` routes, 0 lint/TS errors) |
+| Live Route & API Verification | `http://localhost:3000` + `http://localhost:4000` | `20/20` static routes + dynamic role rights `200`, CORS `204`, unauth `401`, login/refresh `201`, bootstrap `200`, `409 DEPENDENCY_EXISTS` verified |
 
 ---
 
-## 5. Verification Status & Roadmap (Features 3–13)
+## 5. Deep-Dive Documentation Map
 
-- **Executed Checks**:
-  - `npx --yes pnpm --filter @omniclaim/api test`: **9/9 suites, 54/54 tests passing**.
-  - Builds: `@omniclaim/database`, `@omniclaim/shared-types`, `@omniclaim/api`, `@omniclaim/web` (17 routes) exit `0`.
-  - Live API & Chrome E2E verification completed against NestJS `:4000`, Next.js `:3000`, and Neon PostgreSQL (live camera upload, vehicle type product hierarchy, removed impersonation `404`, unique username + initial common password creation, password change flow, and sidebar routes).
-- **Planned Enterprise Phases (Features 3–13)**:
-  - **Phase B (Claims & Workflow Depth)**: Feature 4 (Supplement & Reassessment UI/workflow), Feature 5 (Line-by-Line Damage & Repair Validation), Feature 6 (Dispute & Appeal Management UI), Feature 9 (Persistent Notifications).
-  - **Phase C (Partner, Specialty & Financial Workflows)**: Feature 8 (Payment Gateway Recovery & Refunds), Feature 10 (Garage Partner Portal), Feature 11 (Configurable Total Loss & Salvage), Feature 12 (Subrogation & Recovery).
-  - **Phase D (AI Pipeline, Mobile Offline & BI)**: Feature 3 (Real AI Evidence Processing Pipeline & job tracking), Feature 7 (Persistent Mobile Offline Storage & Sync), Feature 13 (Role-Scoped Enterprise Reporting Dashboard).
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- [docs/DATABASE.md](./docs/DATABASE.md)
+- [docs/RBAC_SPECIFICATION.md](./docs/RBAC_SPECIFICATION.md)
+- [docs/API_REFERENCE.md](./docs/API_REFERENCE.md)
+- [docs/FRONTEND_GUIDE.md](./docs/FRONTEND_GUIDE.md)
+- [docs/AI_AND_MOBILE.md](./docs/AI_AND_MOBILE.md)
+- [docs/USER_GUIDE.md](./docs/USER_GUIDE.md)
+- [docs/DEPLOYMENT_AND_TESTING.md](./docs/DEPLOYMENT_AND_TESTING.md)

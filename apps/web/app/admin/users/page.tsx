@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Breadcrumb } from '@/components/common/breadcrumb';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
+import { ConfirmDeleteModal, type DependencyErrorPayload } from '@/components/common/confirm-delete-modal';
+import { useToast } from '@/components/common/toast-provider';
 import type { GridAction } from '@/components/common/grid-action-menu';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { UserCheck, Shield, CheckCircle2, Plus, Edit2, Trash2, Crown } from 'lucide-react';
@@ -13,7 +15,11 @@ import { Can } from '@/components/auth/can';
 
 export default function UserManagementPage() {
   const { isSystemAdmin, bypassAllPermissions, hasPermission } = usePermissions();
-  const { users, roles, addUser, updateUser, deleteUser, refreshFromBackend } = useDynamicStore();
+  const { users, roles, isStoreLoading, addUser, updateUser, deleteUser, refreshFromBackend } = useDynamicStore();
+  const { showSuccess, showError } = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<DynamicUser | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteDepError, setDeleteDepError] = useState<DependencyErrorPayload | null>(null);
 
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<DynamicUser | null>(null);
@@ -84,12 +90,28 @@ export default function UserManagementPage() {
 
   const handleDeleteUser = (user: DynamicUser) => {
     if (user.username === 'superadmin') {
-      alert('Root superadmin account cannot be deleted.');
+      showError('Root superadmin account cannot be deleted.');
       return;
     }
-    if (confirm(`Delete user "${user.fullName}" (@${user.username})?`)) {
-      deleteUser(user.id);
-      showToast(`User "${user.fullName}" deleted.`);
+    setDeleteDepError(null);
+    setDeleteTarget(user);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteDepError(null);
+    const res = await deleteUser(deleteTarget.id);
+    setDeleteLoading(false);
+    if (res.ok) {
+      showSuccess(`User "${deleteTarget.fullName}" deleted.`);
+      setDeleteTarget(null);
+    } else if (res.errorData?.errorCode === 'DEPENDENCY_EXISTS') {
+      setDeleteDepError(res.errorData);
+    } else {
+      const msg = res.error || `Failed to delete user "${deleteTarget.fullName}".`;
+      setDeleteDepError({ message: msg });
+      showError(msg);
     }
   };
 
@@ -200,6 +222,7 @@ export default function UserManagementPage() {
         data={users}
         columns={columns}
         rowKey={(u) => u.id}
+        loading={isStoreLoading}
         actions={rowActions}
         pageSize={25}
         selectable
@@ -285,6 +308,20 @@ export default function UserManagementPage() {
           </div>
         </div>
       )}
+        <ConfirmDeleteModal
+          open={Boolean(deleteTarget)}
+          recordName={deleteTarget ? `${deleteTarget.fullName} (@${deleteTarget.username})` : ''}
+          recordType="User"
+          loading={deleteLoading}
+          dependencyError={deleteDepError}
+          onCancel={() => {
+            if (!deleteLoading) {
+              setDeleteTarget(null);
+              setDeleteDepError(null);
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        />
       </div>
     </RequirePageAccess>
   );

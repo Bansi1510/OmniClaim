@@ -4,6 +4,7 @@ import {
   Put,
   Body,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ThemeService } from './theme.service';
@@ -20,16 +21,22 @@ export class ThemeController {
 
   @Get('preference')
   @ApiOperation({ summary: 'Get current user theme preferences' })
-  async getTheme(@CurrentUser() user: AuthenticatedUser) {
+  async getTheme(@CurrentUser() user?: AuthenticatedUser) {
+    if (!user?.id) {
+      throw new UnauthorizedException('Valid Bearer JWT token is required.');
+    }
     return this.themeService.getThemePreference(user.id);
   }
 
   @Put('preference')
   @ApiOperation({ summary: 'Update current user theme preferences' })
   async updateTheme(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: UpdateThemeDto,
   ) {
+    if (!user?.id) {
+      throw new UnauthorizedException('Valid Bearer JWT token is required.');
+    }
     return this.themeService.updateThemePreference(user.id, dto);
   }
 }

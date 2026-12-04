@@ -1,119 +1,156 @@
-# OmniClaim Enterprise
+# OmniClaim — Enterprise Insurance Policy, Claims, AI Assessment & Dynamic RBAC Platform
 
-**Insurance Policy Management, Live Camera Claim Capture, Fraud Review & Double-Entry Accounting Platform**
+[![Monorepo](https://img.shields.io/badge/Monorepo-Turborepo%20%2B%20pnpm-0f172a)](#repository-structure)
+[![Backend](https://img.shields.io/badge/API-NestJS%2010%20%2B%20Prisma%206-e0234e)](./docs/API_REFERENCE.md)
+[![Frontend](https://img.shields.io/badge/Web-Next.js%2015%20%2B%20React%2019-000000)](./docs/FRONTEND_GUIDE.md)
+[![AI](https://img.shields.io/badge/AI-FastAPI%20%2B%20YOLOv8%20%2B%20OCR-059669)](./docs/AI_AND_MOBILE.md)
+[![Database](https://img.shields.io/badge/DB-PostgreSQL%2016%20%2B%20pgvector-336791)](./docs/DATABASE.md)
+[![Mobile](https://img.shields.io/badge/Mobile-Expo%2052%20%2B%20React%20Native-4630eb)](./docs/AI_AND_MOBILE.md)
 
-[![Turborepo](https://img.shields.io/badge/Turborepo-Monorepo-ef4444.svg)](https://turbo.build/)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15_App_Router-black.svg)](https://nextjs.org/)
-[![NestJS 10](https://img.shields.io/badge/NestJS-10_Core_API-e0234e.svg)](https://nestjs.com/)
-[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL_16-Prisma_%2B_pgvector-00e599.svg)](https://www.postgresql.org/)
-[![React Native](https://img.shields.io/badge/React_Native-Expo_Mobile-22c55e.svg)](https://expo.dev/)
+**OmniClaim** is an end-to-end enterprise insurance management platform covering **Policy Product Catalogs**, **Policy Application & Underwriting**, **Multi-Modal AI Damage Detection & Invoice Reconciliation**, **Actuarial Payout Calculation**, **Fraud & `pgvector` Similarity Scoring**, **Straight-Through Processing (STP)**, **Double-Entry GAAP Settlement Accounting**, **Real-Time Notifications**, and a **Runtime-Configurable Tri-Level RBAC & Dynamic Navigation System (College-ERP Standard)**.
 
 ---
 
-## Overview
+## High-Level Architecture
 
-**OmniClaim Enterprise** is a full-stack insurtech monorepo covering the complete insurance lifecycle:
-
-1. **Configurable Policy Catalog & Issuance (`Category → Vehicle Type → Policy Product`)**: Dynamic categories (`AUTO`, `HEALTH`, `HOME`, `LIFE`, `TRAVEL`), configurable vehicle types (`CAR`, `BIKE`, `BUS`) with multiple tailored plans per vehicle type, draft/resume applications, versioned supporting documents, Decimal-safe quoting, Underwriting Review Queue, idempotent premium payment, instant binding Policy issuance, endorsements, renewals, and cancellations.
-2. **Guided Live Camera Claim Evidence Capture**: 7-step browser live camera capture (`Front`, `Rear`, `Left Side`, `Right Side`, `Damaged Area Close-Up`, `Number Plate`, `Additional Evidence`) with framing overlay, blur/brightness warning, retake/confirm preview, server-side JPEG/PNG/WEBP magic-byte validation, SHA-256 checksums, server timestamps, customer ownership isolation, and an audited staff exception upload flow (`claims:update`).
-3. **Claims Management & Finite State Machine**: End-to-end claims intake, OCC-locked state transitions, supplemental claims/disputes/appeals, reopening workflows, and collaborative adjuster presence locks.
-4. **Bill Reconciliation & Actuarial Math**: Image damage vs. repair invoice diffing with confidence thresholds and human-review flags on unmatched labor, plus database-driven, versioned depreciation schedules (`DepreciationRule` + `STP_MAX_PAYOUT` snapshots).
-5. **Fraud Review & Ledger Separation of Duties**: Geospatial distance checks, mock-GPS flags, `pgvector` duplicate photo similarity (`<=>`), advisory Straight-Through Processing (STP) recommendations (AI never directly disburses funds), idempotent settlement disbursements, and equal-and-opposite double-entry journal reversals (`sum(Debits) === sum(Credits)`).
-6. **Strict Role-Based Auth, Sidebar Master Setup & Audit Trail**: Dynamic RBAC permissions, collapsible sidebar **Master Setup** dropdown under **Administration**, clean **Operations** / **Administration** navigation ordering, unique username generation + common initial password (`OmniClaim@123`) with mandatory/self-service **Change Password** after login (with no direct role switching or one-click impersonation), `DataGrid` (`5, 10, 25, 50, All` pagination + CSV/Excel export), and automatic HTTP request + field-diff audit logging (`SystemActivityAuditLog`).
+```mermaid
+flowchart LR
+    Web["Next.js 15 Web Portal\n(apps/web :3000)"] -->|REST + SSE + JWT| Api["NestJS 10 Core API\n(apps/api :4000)"]
+    Mobile["Expo 52 Mobile App\n(apps/mobile)"] -->|REST + Offline Queue| Api
+    Api -->|Prisma ORM + pgvector| DB[("PostgreSQL 16 + pgvector\n(48 Models / 17 Enums)")]
+    Api -->|RBAC Cache + Presence Leases| Redis[("Redis 7\n(In-Memory Fallback)")]
+    Api -->|Async Job Dispatch| AI["FastAPI AI Service\n(apps/ai-service :8000)"]
+    AI -->|HMAC-SHA256 Webhook| Api
+    Api -->|Media Evidence| Storage["Cloudinary / S3"]
+```
 
 ---
 
 ## Documentation Index
 
-| Guide | Purpose |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, auth & password flow, live camera pipeline, Claim FSM, Policy Application lifecycle, and ledger invariants |
-| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Complete REST endpoint catalog, request rules, and required RBAC permissions |
-| [docs/DATABASE.md](docs/DATABASE.md) | All 45 PostgreSQL tables, 6 forward-only Prisma migrations, and idempotent seeding |
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Role-by-role plain-English walkthroughs for customers, adjusters, underwriters, finance, and admins |
-| [OMNICLAIM_COMPLETE_PROJECT_REPORT.md](OMNICLAIM_COMPLETE_PROJECT_REPORT.md) | Zero-to-end technical architecture, verified capabilities, and enterprise expansion roadmap |
+| Document | Scope |
+| :--- | :--- |
+| [OMNICLAIM_COMPLETE_DOCUMENTATION.md](./OMNICLAIM_COMPLETE_DOCUMENTATION.md) | **Single all-in-one master documentation file** containing the entire project reference |
+| [OMNICLAIM_COMPLETE_PROJECT_REPORT.md](./OMNICLAIM_COMPLETE_PROJECT_REPORT.md) | Executive & technical master blueprint of the entire platform |
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | System design, FSM state machines, actuarial/reconciliation/fraud/STP/ledger engines, error handling |
+| [docs/DATABASE.md](./docs/DATABASE.md) | All 48 Prisma models, 17 enums, 12 migrations, `pgvector` schema, and idempotent seeders |
+| [docs/RBAC_SPECIFICATION.md](./docs/RBAC_SPECIFICATION.md) | Tri-Level `Group -> Module -> Right` (`ModuleMaster`) RBAC architecture, 41 permissions, 6 roles, 27 menus |
+| [docs/API_REFERENCE.md](./docs/API_REFERENCE.md) | Complete reference for all 123+ NestJS REST/SSE endpoints, `409 DEPENDENCY_EXISTS`, and AI endpoints |
+| [docs/FRONTEND_GUIDE.md](./docs/FRONTEND_GUIDE.md) | Next.js 15 App Router (25 routes), store/auth hydration, `DataGrid`, modals, loaders, and claim components |
+| [docs/AI_AND_MOBILE.md](./docs/AI_AND_MOBILE.md) | FastAPI perception engine (YOLOv8, PaddleOCR, embeddings, HMAC webhooks) & Expo React Native app |
+| [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) | Role-by-role operational workflows for all 6 personas |
+| [docs/DEPLOYMENT_AND_TESTING.md](./docs/DEPLOYMENT_AND_TESTING.md) | Environment setup, Docker/Neon deployment, Windows/Linux runbooks, Jest (9 suites / 54 tests), troubleshooting |
 
 ---
 
-## Monorepo Structure
+## Repository Structure
 
 ```text
 OmniClaim/
 ├── apps/
-│   ├── web/              # Next.js 15 + React 19 + Tailwind CSS (Light/Dark theme, Operations/Admin sidebar, DataGrid UI)
-│   ├── api/              # NestJS 10 REST API (Auth, Claims, Evidence Upload, FSM, Policy Apps, Actuarial, Ledger, RBAC, Audit)
-│   ├── ai-service/       # Python FastAPI service (YOLOv8 damage segmentation, PaddleOCR, embeddings)
-│   └── mobile/           # React Native Expo client
+│   ├── api/                 # NestJS 10 Core API Gateway (19 domain modules, Swagger, Jest tests)
+│   ├── web/                 # Next.js 15 App Router Web Portal (25 routes, TanStack DataGrid, Tailwind)
+│   ├── ai-service/          # FastAPI Python AI Perception Engine (YOLOv8, OCR, Baseline Verifier)
+│   └── mobile/              # Expo 52 / React Native claimant & field-capture app
 ├── packages/
-│   ├── database/         # Prisma ORM schema (45 tables), 6 forward-only SQL migrations, and idempotent seeder
-│   ├── shared-types/     # Shared TypeScript DTOs and role presets
-│   ├── tsconfig/         # Shared TypeScript configs
-│   └── eslint-config/    # Monorepo ESLint config
-├── docs/                 # Project documentation
-└── docker-compose.yml    # Local PostgreSQL (pgvector), Redis, and LocalStack S3
+│   ├── database/            # Prisma 6 schema (48 models, 17 enums), 12 migrations, TS & JSON seeders
+│   └── shared-types/        # Shared TypeScript DTOs, enums, and domain constants
+├── docs/                    # Modular technical & user documentation
+├── docker-compose.yml       # Local PostgreSQL (pgvector), Redis 7, and LocalStack S3
+├── turbo.json               # Turborepo task pipeline
+└── package.json             # Root pnpm workspace scripts
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Prerequisites
-- **Node.js**: v20+
-- **pnpm**: `npx --yes pnpm` (or global `pnpm`)
-- **PostgreSQL 16** with `pgvector` extension (local Docker or Neon PostgreSQL configured via `.env`)
-- **Redis 7** (optional in dev; `RedisService` falls back to an in-memory cache if Redis is not running)
-- **Python 3.11+** (optional, for running `apps/ai-service`)
+### Prerequisites
 
-### 2. Install & Configure Environment
-Configure `DATABASE_URL` and `JWT_SECRET` in `.env`, `packages/database/.env`, and `apps/api/.env` (see `.env.example` files in those directories; never commit `.env` files).
+- **Node.js** `>= 20` (tested on Node 24)
+- **pnpm** `9.15.4` (or via `npx --yes pnpm`)
+- **PostgreSQL 16** with `pgvector` extension (local via `docker compose up -d` or cloud Neon PostgreSQL)
+- *(Optional)* **Redis 7** (API automatically falls back to fast in-memory cache if Redis is unavailable)
+- *(Optional)* **Python 3.11+** to run `apps/ai-service` locally
 
-```powershell
-npx --yes pnpm install
-npx --yes pnpm --filter @omniclaim/database exec prisma migrate deploy
-npx --yes pnpm --filter @omniclaim/database exec prisma generate
-npx --yes pnpm --filter @omniclaim/database run db:seed
+### 1. Install Dependencies & Configure Environment
+
+```bash
+pnpm install
 ```
 
-### 3. Build & Run
+Copy each template `.env.example` file and configure your credentials (never commit `.env` files):
 
-```powershell
-# Build shared packages, API, and Web app
-npx --yes pnpm --filter @omniclaim/database build
-npx --yes pnpm --filter @omniclaim/shared-types build
-npx --yes pnpm --filter @omniclaim/api build
-npx --yes pnpm --filter @omniclaim/web build
+- `.env.example` → `.env`
+- `apps/api/.env.example` → `apps/api/.env`
+- `apps/web/.env.local` → set `NEXT_PUBLIC_API_URL="http://localhost:4000"`
+- `apps/ai-service/.env.example` → `apps/ai-service/.env`
 
-# Start Backend API (port 4000) and Web App (port 3000)
-cd apps/api; $env:PORT="4000"; node dist/src/main.js
-npx --yes pnpm --filter @omniclaim/web start -p 3000
+### 2. Start Local Infrastructure (Optional if using Neon Cloud DB)
+
+```bash
+docker compose up -d
 ```
 
-- **Web Portal**: `http://localhost:3000`
-- **Login Page**: `http://localhost:3000/login`
-- **API Swagger Docs**: `http://localhost:4000/api/docs`
+### 3. Generate Prisma Client, Deploy Migrations & Seed Database
+
+```bash
+pnpm --filter @omniclaim/database db:generate
+pnpm --filter @omniclaim/database db:migrate:deploy
+pnpm --filter @omniclaim/database build
+pnpm --filter @omniclaim/database db:seed
+```
+
+To run the standalone College-ERP `ModuleMaster`, menu, and permission JSON seeders:
+
+```bash
+node packages/database/seeders/01-menus.seeder.js
+node packages/database/seeders/02-permissions.seeder.js
+node packages/database/seeders/03-module-master.seeder.js
+```
+
+### 4. Build & Run Applications
+
+**Development (watch mode):**
+
+```bash
+pnpm dev
+```
+
+**Production build & start:**
+
+```bash
+pnpm --filter @omniclaim/database build
+pnpm --filter @omniclaim/api build
+pnpm --filter @omniclaim/web build
+
+# Terminal 1 — NestJS API on http://localhost:4000 (Swagger at /api/docs)
+pnpm --filter @omniclaim/api start:prod
+
+# Terminal 2 — Next.js Web Portal on http://localhost:3000
+pnpm --filter @omniclaim/web start
+```
 
 ---
 
-## Testing & Verification
+## Seeded Accounts & Roles
 
-```powershell
-# Run API Jest unit & integration test suites (9 suites / 54 tests)
-npx --yes pnpm --filter @omniclaim/api test
+All seeded accounts share the initial development password **`AdminOmniClaim2026!`** (newly admin-created users receive the configurable default initial password `OmniClaim@123` with `mustChangePassword: true`).
 
-# Verify Prisma migration sync (6 migrations)
-npx --yes pnpm --filter @omniclaim/database exec prisma migrate status
-```
+| Full Name | Username | Email | Role (`slug`) | Scope |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rajeshbhai Patel** | `superadmin` | `admin@omniclaim.internal` | Super Administrator (`SUPER_ADMIN`) | Unrestricted wildcard (`*`) access |
+| **Hetvi Desai** | `sarah.jenkins` | `adjuster.senior@omniclaim.internal` | Senior Claims Adjuster (`CLAIMS_ADJUSTER`) | Claims approval, reconciliation overrides, underwriting |
+| **Krunal Mehta** | `marcus.vance` | `fraud.siu@omniclaim.internal` | SIU Fraud Investigator (`SIU_INVESTIGATOR`) | Fraud scorecards, `pgvector` review, overrides, audit |
+| **Nidhi Shah** | `david.sterling` | `finance.controller@omniclaim.internal` | Finance & Settlement Officer (`FINANCE_OFFICER`) | Settlements, double-entry GAAP ledger, exports |
+| **Aarav Pandya** | `alex.rivera` | `policyholder.demo@omniclaim.internal` | Policyholder / Claimant (`POLICYHOLDER`) | Policy applications, own policies & claim intake |
+
+*(A 6th role, **Junior Claims Adjuster** (`JUNIOR_ADJUSTER`), is also seeded for triage-level staff.)*
 
 ---
 
-## Default Seed Accounts
+## Verification & Quality Status
 
-> Direct role switching and one-click user impersonation are disabled. Sign out and log in cleanly via `/login` using a username or email. Newly created team accounts start with a generated unique username, common initial password `OmniClaim@123`, and are prompted to change their password upon first login.
-
-| Role | Username | Email | Seeded Password (`DEFAULT_SEED_PASSWORD`) |
-|---|---|---|---|
-| **Super Administrator** | `superadmin` | `admin@omniclaim.internal` | **Rajeshbhai Patel** | `AdminOmniClaim2026!` |
-| **Claims Adjuster / Underwriter** | `sarah.jenkins` | `adjuster.senior@omniclaim.internal` | **Hetvi Desai** | `AdminOmniClaim2026!` |
-| **SIU Fraud Investigator** | `marcus.vance` | `fraud.siu@omniclaim.internal` | **Krunal Mehta** | `AdminOmniClaim2026!` |
-| **Finance & Settlement Officer** | `david.sterling` | `finance.controller@omniclaim.internal` | **Nidhi Shah** | `AdminOmniClaim2026!` |
-| **Policyholder / Customer** | `alex.rivera` | `policyholder.demo@omniclaim.internal` | **Aarav Pandya** | `AdminOmniClaim2026!` |
+- **Backend Unit Tests**: `pnpm --filter @omniclaim/api test` — **9/9 suites, 54/54 tests passing**.
+- **TypeScript & Production Builds**: `@omniclaim/database`, `@omniclaim/api`, and `@omniclaim/web` (`25/25` routes) compile cleanly with zero errors.
+- **Swagger OpenAPI Docs**: Live at `http://localhost:4000/api/docs` when the API is running.

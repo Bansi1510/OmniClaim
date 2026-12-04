@@ -1,6 +1,6 @@
 [
   {
-    "id": "0e4fa602-9b3d-4230-87e0-03670ff05acc",
+    "id": "c9b44c3f-3109-4b0b-9c7d-f35eab2605e7",
     "slug": "audit:read",
     "groupName": "Administration",
     "module": "AUDIT",
@@ -8,7 +8,7 @@
     "description": "Inspect immutable time-travel audit logs and lock leases"
   },
   {
-    "id": "a502af22-15ce-4f1d-bf15-58acadb1a227",
+    "id": "2e169c7a-9a31-4615-8a1c-a1538764ef94",
     "slug": "presence:unlock",
     "groupName": "Administration",
     "module": "AUDIT",
@@ -16,7 +16,7 @@
     "description": "Force release active adjuster presence locks"
   },
   {
-    "id": "2534f493-d44a-4c01-9ce5-cc43f13261b3",
+    "id": "cf223cb4-4e8e-46c4-b1b9-72a9d7ddf793",
     "slug": "garages:manage",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -24,7 +24,7 @@
     "description": "Add, edit, blacklist, or delete repair garages"
   },
   {
-    "id": "8bf7f538-75d8-463a-a12f-8321a46378ca",
+    "id": "1623d5a1-6183-4249-9c38-afef04863d3c",
     "slug": "parts:manage",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -32,7 +32,7 @@
     "description": "Full CRUD on parts catalog pricing and labor hours"
   },
   {
-    "id": "3f30015e-7098-42f0-acff-2a4031101369",
+    "id": "6f6c3079-3914-4919-8fd3-339388f4d1c9",
     "slug": "parts:read",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -40,7 +40,7 @@
     "description": "View parts pricing catalog"
   },
   {
-    "id": "199d51f0-1aa9-4a10-bcae-1a76dbfd5504",
+    "id": "63e2c141-e83f-44c2-88ca-a7a99dabb54b",
     "slug": "parts:update",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -48,7 +48,7 @@
     "description": "Edit parts pricing catalog"
   },
   {
-    "id": "1a2cef95-81ea-424d-8d46-83feaa1747db",
+    "id": "0d7350da-8fe3-4732-b67c-43bcdde4cc90",
     "slug": "policies:manage",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -56,7 +56,7 @@
     "description": "Add, edit, activate, or delete insurance policies"
   },
   {
-    "id": "560990af-3c00-450b-94e9-bde286b6d878",
+    "id": "8fbe82f5-c3da-4e29-9149-5ca28f1498b9",
     "slug": "rules:manage",
     "groupName": "Administration",
     "module": "MASTER_DATA",
@@ -64,7 +64,7 @@
     "description": "Add, edit, or delete dynamic STP, Fraud & Depreciation rules"
   },
   {
-    "id": "2d2f9e20-4dbd-4a6c-a114-430c653534d8",
+    "id": "d99f3f38-e8d4-4c3b-9ecb-d6eabf36ddbe",
     "slug": "rbac:roles_assign",
     "groupName": "Administration",
     "module": "RBAC",
@@ -72,7 +72,7 @@
     "description": "Assign granular rights to roles"
   },
   {
-    "id": "63f9cdb6-7dfc-47ed-9fe1-a81625aeae84",
+    "id": "bb296f7c-9b1a-4ae8-aa68-3fb7428d68cd",
     "slug": "rbac:roles_create",
     "groupName": "Administration",
     "module": "RBAC",
@@ -80,7 +80,7 @@
     "description": "Create new custom enterprise roles"
   },
   {
-    "id": "45ee9ce2-d0d7-4ead-9a89-20dc40599d50",
+    "id": "88d2bcbb-5550-4c76-af26-7e25421d32bf",
     "slug": "rbac:roles_delete",
     "groupName": "Administration",
     "module": "RBAC",
@@ -88,7 +88,7 @@
     "description": "Delete non-system custom roles"
   },
   {
-    "id": "5bf65820-df7b-4f66-bb3f-9fdcc0346f13",
+    "id": "672b421b-55b1-4270-b616-6304f7ba2747",
     "slug": "rbac:roles_update",
     "groupName": "Administration",
     "module": "RBAC",
@@ -96,7 +96,7 @@
     "description": "Modify role definitions and attach/detach permissions"
   },
   {
-    "id": "c1123419-bec0-4706-88c1-473c9ebc4d9e",
+    "id": "9053cbc3-bf89-415a-80a3-262599bee0c0",
     "slug": "rbac:users_assign",
     "groupName": "Administration",
     "module": "RBAC",
@@ -104,7 +104,7 @@
     "description": "Create, edit, delete users and assign roles"
   },
   {
-    "id": "b1195fd2-3e43-4ee2-9b02-4aa4bc9780a1",
+    "id": "643faf2d-52f0-4746-b8e0-efe456cdfeb8",
     "slug": "menus:manage",
     "groupName": "Administration",
     "module": "SETTINGS",
@@ -112,7 +112,7 @@
     "description": "Dynamically add, edit, reorder, or hide navigation menus"
   },
   {
-    "id": "10149446-d786-4758-a053-6ea448ad44d3",
+    "id": "f9d03b7a-af1e-4944-9d5b-2507559a9740",
     "slug": "settings:manage",
     "groupName": "Administration",
     "module": "SETTINGS",
@@ -120,7 +120,7 @@
     "description": "Modify dynamic system settings and master security controls"
   },
   {
-    "id": "70443719-65ee-4ad8-8721-c96a756f5359",
+    "id": "dce73a33-9afa-4f35-be82-c8c58e6d408f",
     "slug": "superadmin:access",
     "groupName": "Administration",
     "module": "SUPER_ADMIN",
@@ -128,7 +128,7 @@
     "description": "Unrestricted Super Admin command center access (skips all checks)"
   },
   {
-    "id": "a15595a7-7c2f-4231-98ff-3f0063a2dece",
+    "id": "518c55e3-008a-4258-96da-439df2a6247d",
     "slug": "claims:approve",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -136,7 +136,7 @@
     "description": "Grant formal adjuster approval for settlement"
   },
   {
-    "id": "8b33fbf3-4fc8-405b-9fcf-9ff7edc1e666",
+    "id": "f02444ad-60c5-4386-9092-ad850c649b8c",
     "slug": "claims:create",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -144,7 +144,7 @@
     "description": "Submit new insurance claims"
   },
   {
-    "id": "a6418536-743f-4c82-b464-7b2f529561ac",
+    "id": "2e389a9a-70bc-434b-a552-d54f1b66357a",
     "slug": "claims:delete",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -152,7 +152,7 @@
     "description": "Delete claims from triage queue"
   },
   {
-    "id": "d4f54e7c-44cb-45fc-9cd0-a499311d745d",
+    "id": "c33369d8-1576-4656-b528-cb021f99cd87",
     "slug": "claims:read",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -160,7 +160,7 @@
     "description": "View claims list and detail views"
   },
   {
-    "id": "335b63e1-4ce5-4d17-b799-1fbc8912f0ff",
+    "id": "4f64243f-bca9-480e-bcc4-f7153b06cafc",
     "slug": "claims:reject",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -168,7 +168,7 @@
     "description": "Formal claim rejection with dispute reason"
   },
   {
-    "id": "dfce2870-1258-414f-94d3-f637a7e61919",
+    "id": "da193192-3632-49f7-b967-b6d29fb81059",
     "slug": "claims:settle",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -176,7 +176,7 @@
     "description": "Execute final financial claim settlement and voucher creation"
   },
   {
-    "id": "03679988-d0fe-4edc-9471-feda6025175e",
+    "id": "755857a4-1106-4349-9cdf-f215c8572b8f",
     "slug": "claims:triage",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -184,7 +184,7 @@
     "description": "Perform initial claim triage and queue dispatch"
   },
   {
-    "id": "21b4f732-26e4-4593-a857-8464138c7895",
+    "id": "6442893f-bc51-4c4c-9ba0-84cc6165bbfe",
     "slug": "claims:update",
     "groupName": "Operations",
     "module": "CLAIMS",
@@ -192,7 +192,7 @@
     "description": "Modify claim details and metadata"
   },
   {
-    "id": "6b63e480-c496-4894-b5ea-0a7e77fc26eb",
+    "id": "5b95bd74-e573-4099-b668-95e0e9cb9ccc",
     "slug": "fraud:flag",
     "groupName": "Operations",
     "module": "FRAUD",
@@ -200,7 +200,7 @@
     "description": "Create manual SIU fraud flags"
   },
   {
-    "id": "feef07d1-8f77-49f9-9767-1854ae02f720",
+    "id": "e7b1e45e-8c90-4489-8f3f-637b0d97999a",
     "slug": "fraud:investigate",
     "groupName": "Operations",
     "module": "FRAUD",
@@ -208,7 +208,7 @@
     "description": "Mark claim for deep SIU (Special Investigation Unit) audit"
   },
   {
-    "id": "9f89569f-7aac-4edd-ac59-9af38d44b0d8",
+    "id": "f529bbd5-8885-4037-9f1c-92f770b46ab7",
     "slug": "fraud:override",
     "groupName": "Operations",
     "module": "FRAUD",
@@ -216,7 +216,7 @@
     "description": "Override triggered fraud flags with documented justification"
   },
   {
-    "id": "ab8f0d20-1ad2-41c5-b1f0-0839ced114f9",
+    "id": "b114bcbd-8d7f-43a5-aec8-5295486abb20",
     "slug": "fraud:read",
     "groupName": "Operations",
     "module": "FRAUD",
@@ -224,7 +224,7 @@
     "description": "View fraud scorecards, indicators, and vector similarity reports"
   },
   {
-    "id": "02cc58eb-c8d1-4834-ba9e-19d416464599",
+    "id": "ba81a6a9-11d2-4ce3-bcf7-221435933269",
     "slug": "ledger:export",
     "groupName": "Operations",
     "module": "LEDGER",
@@ -232,7 +232,7 @@
     "description": "Export GAAP/IFRS compliant financial audit statements"
   },
   {
-    "id": "faf759ed-f07b-48ae-9e23-4d7d0f84482f",
+    "id": "189db859-b268-4c4c-aded-92ad473fc8a9",
     "slug": "ledger:override",
     "groupName": "Operations",
     "module": "LEDGER",
@@ -240,7 +240,7 @@
     "description": "Edit or void ledger vouchers and chart of accounts"
   },
   {
-    "id": "99d53618-3348-4da3-b323-133599afbb5f",
+    "id": "5708ea84-bf55-4269-a872-60a73cda7536",
     "slug": "ledger:post",
     "groupName": "Operations",
     "module": "LEDGER",
@@ -248,7 +248,7 @@
     "description": "Post manual or automated double-entry journal vouchers"
   },
   {
-    "id": "056985ff-1cd4-47d3-a134-c4692d590b72",
+    "id": "83b1beaf-8cd1-4e15-ab1c-7a0431189b70",
     "slug": "ledger:read",
     "groupName": "Operations",
     "module": "LEDGER",
@@ -256,7 +256,7 @@
     "description": "Inspect general ledger journals and balance sheets"
   },
   {
-    "id": "79e80b44-21f5-40d5-88ee-779c09aeff28",
+    "id": "71e1555c-6e81-4ee7-9622-4a3b100d9bc7",
     "slug": "ledger:reconcile",
     "groupName": "Operations",
     "module": "LEDGER",
@@ -264,7 +264,7 @@
     "description": "Mark ledger vouchers as reconciled"
   },
   {
-    "id": "d074d38b-cd00-4e72-8774-5b2621cfa0ee",
+    "id": "3b064ee2-4dcc-4350-9f51-cfa0f94d7801",
     "slug": "policies:apply",
     "groupName": "Operations",
     "module": "POLICIES",
@@ -272,7 +272,7 @@
     "description": "Apply for new insurance policies, upload docs, and pay quotes"
   },
   {
-    "id": "053392ab-99ee-4cf1-9811-a2ffdb68a23a",
+    "id": "ae577e62-91c6-4674-ae45-6bddd48f72b0",
     "slug": "policies:read",
     "groupName": "Operations",
     "module": "POLICIES",
@@ -280,7 +280,7 @@
     "description": "View own or portfolio issued policies, endorsements, and renewals"
   },
   {
-    "id": "36e0a97c-af1e-4c02-aa06-3f4f1245b759",
+    "id": "12a2389a-a24b-4309-96c4-9beffbfc97cc",
     "slug": "claims:override_reconciliation",
     "groupName": "Operations",
     "module": "RECONCILIATION",
@@ -288,7 +288,7 @@
     "description": "Manually override AI-detected phantom items"
   },
   {
-    "id": "8f9a5b41-8980-4e24-9c1a-e6d3c4f766b2",
+    "id": "3c312b90-8db0-4330-8940-cb068351b08d",
     "slug": "reports:export",
     "groupName": "Operations",
     "module": "REPORTS",
@@ -296,7 +296,7 @@
     "description": "Export GAAP financial and claim reports"
   },
   {
-    "id": "ab485bea-b2ef-45cb-9cd0-f495d738ae3e",
+    "id": "d779caab-a20a-4a1f-bcbe-70fcd255c1d0",
     "slug": "reports:read",
     "groupName": "Operations",
     "module": "REPORTS",
@@ -304,7 +304,7 @@
     "description": "Inspect executive analytics and reports"
   },
   {
-    "id": "aa266a77-8f91-4289-a05b-073e6f2a0807",
+    "id": "7fcd6788-1901-42ed-9bf2-15a929b11d2a",
     "slug": "products:manage",
     "groupName": "Operations",
     "module": "UNDERWRITING",
@@ -312,7 +312,7 @@
     "description": "Configure insurance policy categories, products, and pricing plans"
   },
   {
-    "id": "1ab70625-7566-47e1-b52c-fb14020ca005",
+    "id": "d21a007e-0b7b-4d79-ab6b-cb6db9a739fb",
     "slug": "underwriting:approve",
     "groupName": "Operations",
     "module": "UNDERWRITING",
@@ -320,7 +320,7 @@
     "description": "Approve, request documents, or decline policy applications"
   },
   {
-    "id": "8577a90b-856f-40e7-bb18-eedd58b13f6b",
+    "id": "7f02a09f-8eb2-4257-97cb-10267a492758",
     "slug": "underwriting:review",
     "groupName": "Operations",
     "module": "UNDERWRITING",

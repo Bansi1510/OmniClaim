@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { Breadcrumb } from '@/components/common/breadcrumb';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
+import { ConfirmDeleteModal, type DependencyErrorPayload } from '@/components/common/confirm-delete-modal';
+import { useToast } from '@/components/common/toast-provider';
 import type { GridAction } from '@/components/common/grid-action-menu';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { Shield, Plus, Edit2, Trash2, CheckCircle2, Lock } from 'lucide-react';
@@ -14,7 +16,11 @@ import { useRouter } from 'next/navigation';
 export default function RoleManagementPage() {
   const router = useRouter();
   const { hasPermission } = usePermissions();
-  const { roles, users, addRole, updateRole, deleteRole, refreshFromBackend } = useDynamicStore();
+  const { roles, users, isStoreLoading, addRole, updateRole, deleteRole, refreshFromBackend } = useDynamicStore();
+  const { showSuccess, showError } = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<DynamicRole | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteDepError, setDeleteDepError] = useState<DependencyErrorPayload | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [editingRole, setEditingRole] = useState<DynamicRole | null>(null);
@@ -65,12 +71,28 @@ export default function RoleManagementPage() {
 
   const handleDelete = (role: DynamicRole) => {
     if (role.isSystem) {
-      alert(`System role '${role.name}' is protected and cannot be deleted.`);
+      showError(`System role '${role.name}' is protected and cannot be deleted.`);
       return;
     }
-    if (confirm(`Are you sure you want to delete role '${role.name}'?`)) {
-      deleteRole(role.id);
-      showToast(`Role '${role.name}' deleted.`);
+    setDeleteDepError(null);
+    setDeleteTarget(role);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteDepError(null);
+    const res = await deleteRole(deleteTarget.id);
+    setDeleteLoading(false);
+    if (res.ok) {
+      showSuccess(`Role '${deleteTarget.name}' deleted.`);
+      setDeleteTarget(null);
+    } else if (res.errorData?.errorCode === 'DEPENDENCY_EXISTS') {
+      setDeleteDepError(res.errorData);
+    } else {
+      const msg = res.error || `Failed to delete role '${deleteTarget.name}'.`;
+      setDeleteDepError({ message: msg });
+      showError(msg);
     }
   };
 
@@ -188,6 +210,7 @@ export default function RoleManagementPage() {
         data={roles}
         columns={columns}
         rowKey={(r) => r.id}
+        loading={isStoreLoading}
         actions={rowActions}
         pageSize={25}
         selectable
@@ -237,6 +260,20 @@ export default function RoleManagementPage() {
           </div>
         </div>
       )}
+        <ConfirmDeleteModal
+          open={Boolean(deleteTarget)}
+          recordName={deleteTarget?.name || ''}
+          recordType="Role"
+          loading={deleteLoading}
+          dependencyError={deleteDepError}
+          onCancel={() => {
+            if (!deleteLoading) {
+              setDeleteTarget(null);
+              setDeleteDepError(null);
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        />
       </div>
     </RequirePageAccess>
   );

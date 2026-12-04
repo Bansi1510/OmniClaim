@@ -29,38 +29,103 @@ async function main() {
   const settings = readJson('system_settings');
 
   if (resetRaw) {
-    console.log('Deleting raw permission & menu rows before re-seeding...');
+    console.log('Deleting raw role_permission & dynamic_menu rows before re-seeding...');
     await prisma.$transaction([
       prisma.rolePermission.deleteMany({}),
-      prisma.permission.deleteMany({}),
       prisma.dynamicMenuItem.deleteMany({}),
     ]);
   }
 
+  // Seed Tri-Level ModuleMaster (Group -> Module -> Right)
+  const groupIds = new Map();
+  const moduleIds = new Map();
+  const permIdByLegacyId = new Map();
+
   for (const p of permissions) {
-    await prisma.permission.upsert({
+    const groupName = p.groupName || 'Operations';
+    const modName = (p.module || (p.slug || '').split(':')[0] || 'GENERAL').toUpperCase();
+
+    if (!groupIds.has(groupName)) {
+      const groupSlug = `group:${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      const grp = await prisma.moduleMaster.upsert({
+        where: { slug: groupSlug },
+        update: { name: groupName, label: groupName, type: '1', level: 1, status: '1' },
+        create: { name: groupName, label: groupName, slug: groupSlug, type: '1', level: 1, status: '1' },
+      });
+      groupIds.set(groupName, grp.id);
+    }
+
+    const modKey = `${groupName}:${modName}`;
+    if (!moduleIds.has(modKey)) {
+      const modSlug = `module:${modName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      const mod = await prisma.moduleMaster.upsert({
+        where: { slug: modSlug },
+        update: { name: modName, label: modName, type: '2', level: 2, parentId: groupIds.get(groupName), status: '1' },
+        create: { name: modName, label: modName, slug: modSlug, type: '2', level: 2, parentId: groupIds.get(groupName), status: '1' },
+      });
+      moduleIds.set(modKey, mod.id);
+    }
+
+    const right = await prisma.moduleMaster.upsert({
       where: { slug: p.slug },
-      update: { module: p.module, description: p.description },
-      create: p,
+      update: {
+        name: p.displayName || p.description || p.slug,
+        label: p.slug.split(':')[1] || p.slug,
+        description: p.description || p.slug,
+        type: '3',
+        level: 3,
+        parentId: moduleIds.get(modKey),
+        status: '1',
+      },
+      create: {
+        slug: p.slug,
+        name: p.displayName || p.description || p.slug,
+        label: p.slug.split(':')[1] || p.slug,
+        description: p.description || p.slug,
+        type: '3',
+        level: 3,
+        parentId: moduleIds.get(modKey),
+        status: '1',
+      },
     });
+    if (p.id) permIdByLegacyId.set(p.id, right.id);
   }
-  console.log(`Seeded ${permissions.length} permissions from seeders/data/permissions.json`);
+  console.log(`Seeded ${permissions.length} ModuleMaster permissions from seeders/data/permissions.json`);
 
   for (const r of roles) {
     await prisma.role.upsert({
       where: { slug: r.slug },
       update: { name: r.name, description: r.description, isSystem: r.isSystem },
-      create: r,
+      create: {
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        description: r.description,
+        isSystem: Boolean(r.isSystem),
+        level: r.level ?? 10,
+        isSystemAdmin: Boolean(r.isSystemAdmin),
+        isAdmin: Boolean(r.isAdmin),
+        systemDefault: Boolean(r.systemDefault),
+      },
     });
   }
   console.log(`Seeded ${roles.length} roles from seeders/data/roles.json`);
 
   if (rolePermissions.length > 0) {
-    await prisma.rolePermission.createMany({
-      data: rolePermissions,
-      skipDuplicates: true,
-    });
-    console.log(`Seeded ${rolePermissions.length} role_permissions from seeders/data/role_permissions.json`);
+    const validMappings = rolePermissions
+      .map((rp) => {
+        const moduleMasterId = rp.moduleMasterId || permIdByLegacyId.get(rp.permissionId);
+        return moduleMasterId ? { roleId: rp.roleId, moduleMasterId } : null;
+      })
+      .filter(Boolean);
+
+    if (validMappings.length > 0) {
+      await prisma.rolePermission.createMany({
+        data: validMappings,
+        skipDuplicates: true,
+      });
+      console.log(`Seeded ${validMappings.length} role_permissions from seeders/data/role_permissions.json`);
+    }
   }
 
   for (const m of dynamicMenus) {
@@ -155,7 +220,7 @@ async function main() {
     });
   }
 
-  console.log('All JSON seeders re-entered cleanly without timestamps.');
+  console.log('All JSON seeders completed cleanly using ModuleMaster.');
 }
 
 main()

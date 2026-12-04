@@ -27,7 +27,7 @@ import {
 } from '@/hooks/use-dynamic-store';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useRoleScope } from '@/hooks/use-role-scope';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, AUTH_CHANGED_EVENT } from '@/lib/api-client';
 import type {
   SystemActivityAuditLogDto,
   AuditStatsDto,
@@ -85,7 +85,7 @@ interface DiffFieldRow {
 }
 
 export default function AuditCompliancePage() {
-  const { presenceLeases, securityAuditLogs, releasePresenceLease } = useDynamicStore();
+  const { presenceLeases, securityAuditLogs, isBackendConnected, releasePresenceLease } = useDynamicStore();
   const { visibleAuditLogs } = useRoleScope();
   const { isSystemAdmin, bypassAllPermissions, hasPermission } = usePermissions();
   const isSuper = isSystemAdmin || bypassAllPermissions;
@@ -147,6 +147,13 @@ export default function AuditCompliancePage() {
 
   useEffect(() => {
     fetchActivityLogs();
+  }, [fetchActivityLogs, isBackendConnected]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAuthChanged = () => fetchActivityLogs();
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
   }, [fetchActivityLogs]);
 
   const handleForceUnlock = (claimId: string, claimNumber: string) => {

@@ -20,7 +20,37 @@ import * as crypto from 'crypto';
 @Controller('api/v1/webhooks')
 export class WebhookController {
   private readonly logger = new Logger(WebhookController.name);
-  private readonly hmacSecret = process.env.HMAC_SECRET || 'omniclaim_production_hmac_secret_key_2026';
+  private readonly hmacSecret =
+    process.env.AI_WEBHOOK_SECRET ||
+    process.env.HMAC_SECRET ||
+    'omniclaim_production_hmac_secret_key_2026';
+
+  private canonicalJsonStringify(value: unknown): string {
+    if (value === null || typeof value !== 'object') {
+      return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+      return `[${value.map((item) => this.canonicalJsonStringify(item)).join(',')}]`;
+    }
+    const obj = value as Record<string, unknown>;
+    const sortedKeys = Object.keys(obj).sort();
+    const entries = sortedKeys
+      .filter((k) => obj[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${this.canonicalJsonStringify(obj[k])}`);
+    return `{${entries.join(',')}}`;
+  }
+
+  private matchesSignature(raw: string, signature: string): boolean {
+    const expected = crypto
+      .createHmac('sha256', this.hmacSecret)
+      .update(raw)
+      .digest('hex');
+    return (
+      typeof signature === 'string' &&
+      signature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), Buffer.from(expected, 'utf8'))
+    );
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -37,17 +67,12 @@ export class WebhookController {
     @Body() payload: any,
     @Headers('x-omniclaim-signature') signature: string,
   ) {
-    // 1. Enforce strict timing-safe HMAC-SHA256 verification across all environments
-    const canonicalJson = JSON.stringify(payload);
-    const expectedSignature = crypto
-      .createHmac('sha256', this.hmacSecret)
-      .update(canonicalJson)
-      .digest('hex');
-
+    // 1. Enforce strict timing-safe HMAC-SHA256 verification matching Python sort_keys canonical JSON (and raw JSON fallback)
+    const canonicalSorted = this.canonicalJsonStringify(payload);
+    const rawJson = JSON.stringify(payload);
     const isValid =
-      typeof signature === 'string' &&
-      signature.length === expectedSignature.length &&
-      crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), Buffer.from(expectedSignature, 'utf8'));
+      this.matchesSignature(canonicalSorted, signature) ||
+      this.matchesSignature(rawJson, signature);
 
     if (!isValid) {
       this.logger.warn(`Rejected AI webhook for claim ${payload?.claimId}: invalid HMAC signature`);

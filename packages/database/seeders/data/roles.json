@@ -4,6 +4,10 @@
     "name": "Senior Claims Adjuster",
     "slug": "CLAIMS_ADJUSTER",
     "description": "Comprehensive claim assessment, approval, and phantom override rights",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   },
   {
@@ -11,6 +15,10 @@
     "name": "Finance & Settlement Officer",
     "slug": "FINANCE_OFFICER",
     "description": "Disbursement authorization, double-entry ledger audits, and payout vouchers",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   },
   {
@@ -18,6 +26,10 @@
     "name": "Junior Claims Adjuster",
     "slug": "JUNIOR_ADJUSTER",
     "description": "Claim intake, initial triage, and verification without final approval rights",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   },
   {
@@ -25,6 +37,10 @@
     "name": "Policyholder / Claimant",
     "slug": "POLICYHOLDER",
     "description": "Driver / Vehicle Owner: policy application, claim submission and real-time tracking",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   },
   {
@@ -32,6 +48,10 @@
     "name": "SIU Fraud Investigator",
     "slug": "SIU_INVESTIGATOR",
     "description": "Special Investigation Unit: deep fraud review, vector search, override justification",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   },
   {
@@ -39,6 +59,10 @@
     "name": "Super Administrator",
     "slug": "SUPER_ADMIN",
     "description": "Unrestricted enterprise administrative access — skips all permission checks globally",
+    "level": 10,
+    "isSystemAdmin": false,
+    "isAdmin": false,
+    "systemDefault": false,
     "isSystem": true
   }
 ]

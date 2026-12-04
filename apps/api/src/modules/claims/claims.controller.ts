@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
@@ -250,7 +251,7 @@ export class ClaimsController {
     const claim = await this.claimsService.getClaimById(id);
     const payout = claim.actuarialAssessment?.netPayout;
     if (!payout) {
-      throw new Error('Claim requires actuarial assessment before settlement.');
+      throw new BadRequestException('Claim requires actuarial assessment before settlement.');
     }
 
     return this.ledgerService.recordClaimSettlementVouchers({

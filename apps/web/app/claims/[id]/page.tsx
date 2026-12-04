@@ -11,6 +11,7 @@ import { FraudScorecardView } from '@/components/claims/fraud-scorecard';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
 import type { GridAction } from '@/components/common/grid-action-menu';
 import { RequirePageAccess } from '@/components/auth/require-page-access';
+import { PageLoader } from '@/components/common/global-loader';
 import { CLAIM_STATUS_THEME } from '@/lib/theme-constants';
 import { VehiclePartType, MaterialType, DamageSeverity, ClaimStatus, FraudRiskTier } from '@omniclaim/shared-types';
 import { Can } from '@/components/auth/can';
@@ -24,7 +25,7 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
   const { isSystemAdmin, bypassAllPermissions, userName, userEmail, username, activeRole, hasPermission } =
     usePermissions();
   const { canAccessClaim, canSeeFraud } = useRoleScope();
-  const { claims, updateClaim, appendFieldAudit, addJournalEntry } = useDynamicStore();
+  const { claims, isStoreLoading, updateClaim, appendFieldAudit, addJournalEntry } = useDynamicStore();
 
   const claim = useMemo(
     () => claims.find((c) => c.id === unwrappedParams.id),
@@ -60,6 +61,13 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
   };
 
   if (!claim) {
+    if (isStoreLoading) {
+      return (
+        <RequirePageAccess permission="claims:read" title="Claim Dossier Workspace">
+          <PageLoader message="Loading claim dossier from database..." />
+        </RequirePageAccess>
+      );
+    }
     return (
       <RequirePageAccess permission="claims:read" title="Claim Dossier Workspace">
         <div className="p-8 text-center">
@@ -103,7 +111,8 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
     .reduce((s, i) => s + i.approvedCost, 0);
   const partsApproved = Math.max(0, totalApproved - laborApproved);
   const plasticDep = Number((partsApproved * 0.25).toFixed(2));
-  const computedNet = Math.max(0, partsApproved - plasticDep + laborApproved);
+  const applicableDeductible = claim.deductible ?? 500;
+  const computedNet = Math.max(0, Number((partsApproved - plasticDep + laborApproved - applicableDeductible).toFixed(2)));
 
   const actuarial = {
     grossPartsTotal: partsApproved,
@@ -112,7 +121,7 @@ export default function AdjusterWorkspacePage({ params }: { params: Promise<{ id
     glassDepreciation: 0,
     totalDepreciation: plasticDep,
     totalLaborApproved: laborApproved,
-    applicableDeductible: claim.deductible || 500,
+    applicableDeductible,
     salvageValue: 0,
     netPayout: totalApproved > 0 ? computedNet : claim.netPayout,
     isStpQualified: claim.fraudScore < 15 && totalPhantom === 0 && claim.netPayout <= 750,

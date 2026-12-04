@@ -355,11 +355,19 @@ export interface SecurityAuditLogDto {
     | 'IMPERSONATION_START'
     | 'MASTER_PASSWORD_ROTATED'
     | 'SUPER_ADMIN_OVERRIDE'
-    | 'LOGIN_FAILED';
+    | 'LOGIN_FAILED'
+    | 'PASSWORD_CHANGED'
+    | 'SESSIONS_REVOKED_ALL'
+    | 'USER_DEACTIVATED';
   targetUserId?: string | null;
   actorIdentifier: string;
   platform: 'WEB' | 'MOBILE' | 'API';
   metadata?: Record<string, unknown>;
+  sequenceNo?: number | null;
+  previousHash?: string | null;
+  entryHash?: string | null;
+  archivedAt?: string | null;
+  retentionUntil?: string | null;
   createdAt: string;
 }
 
@@ -395,7 +403,32 @@ export interface SystemActivityAuditLogDto {
   newValues?: Record<string, unknown> | null;
   changedFields?: AuditFieldChangeDto[] | null;
   errorMessage?: string | null;
+  sequenceNo?: number | null;
+  previousHash?: string | null;
+  entryHash?: string | null;
+  archivedAt?: string | null;
+  retentionUntil?: string | null;
   createdAt: string;
+}
+
+export interface AuditChainReportDto {
+  valid: boolean;
+  checkedCount: number;
+  unhashedLegacyCount: number;
+  latestSequenceNo: number;
+  headHash: string | null;
+  brokenEntries: Array<{
+    id: string;
+    sequenceNo: number | null;
+    reason: string;
+  }>;
+}
+
+export interface AuditIntegrityVerificationDto {
+  verifiedAt: string;
+  overallValid: boolean;
+  systemActivityChain: AuditChainReportDto;
+  securityAuditChain: AuditChainReportDto;
 }
 
 export interface AuditStatsDto {

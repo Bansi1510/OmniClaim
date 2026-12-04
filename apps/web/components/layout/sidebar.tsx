@@ -79,7 +79,7 @@ const MASTER_SETUP_ITEMS: Array<{
   { href: '/master-setup/parts', label: 'Parts Catalog', permissions: ['parts:manage', 'parts:update', 'superadmin:access'] },
 ];
 
-const ADMIN_MENU_KEYS = new Set(['setup-rbac', 'audit-compliance']);
+const ADMIN_MENU_KEYS = new Set(['master-setup', 'setup-rbac', 'audit-compliance']);
 
 const MENU_ORDER: Record<string, number> = {
   apply_policy: 1,
@@ -88,8 +88,9 @@ const MENU_ORDER: Record<string, number> = {
   'claims-ops': 4,
   'fraud-siu': 5,
   'ledger-accounting': 6,
-  'setup-rbac': 7,
-  'audit-compliance': 8,
+  'master-setup': 7,
+  'setup-rbac': 8,
+  'audit-compliance': 9,
 };
 
 export function Sidebar() {
@@ -281,7 +282,8 @@ export function Sidebar() {
           const renderedOps = operationsMenus.map(renderMenuItem).filter(Boolean);
           const renderedAdmin = adminMenus.map(renderMenuItem).filter(Boolean);
 
-          const masterAllowed = canView([
+          const dbHasMasterSetup = adminMenus.some((m) => m.menuKey === 'master-setup');
+          const masterAllowed = !dbHasMasterSetup && canView([
             'rbac:users_assign',
             'rbac:roles_create',
             'rbac:roles_update',

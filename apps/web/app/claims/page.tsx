@@ -9,6 +9,8 @@ import { RequirePageAccess } from '@/components/auth/require-page-access';
 import { useDynamicStore, DynamicClaim } from '@/hooks/use-dynamic-store';
 import { useRoleScope } from '@/hooks/use-role-scope';
 import { DataGrid, type GridColumn } from '@/components/common/data-grid';
+import { ConfirmDeleteModal, type DependencyErrorPayload } from '@/components/common/confirm-delete-modal';
+import { useToast } from '@/components/common/toast-provider';
 import type { GridAction } from '@/components/common/grid-action-menu';
 import { Plus, Edit2, Trash2, CheckCircle2, Eye } from 'lucide-react';
 
@@ -23,7 +25,8 @@ const STATUS_OPTIONS: Array<{ label: string; value: string }> = [
 ];
 
 export default function ClaimsQueuePage() {
-  const { users, addClaim, updateClaim, deleteClaim, refreshFromBackend } = useDynamicStore();
+  const { users, isStoreLoading, addClaim, updateClaim, deleteClaim, refreshFromBackend } = useDynamicStore();
+  const { showSuccess, showError } = useToast();
   const {
     visibleClaims,
     visiblePolicies,
@@ -36,16 +39,24 @@ export default function ClaimsQueuePage() {
     hasPermission,
   } = useRoleScope();
   const [toast, setToast] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DynamicClaim | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteDepError, setDeleteDepError] = useState<DependencyErrorPayload | null>(null);
+
+  const defaultAdjuster =
+    users.find((u) => u.roleSlug === 'CLAIMS_ADJUSTER')?.fullName ||
+    users.find((u) => u.isActive && !u.isSuperAdmin)?.fullName ||
+    'Unassigned';
 
   const [showModal, setShowModal] = useState(false);
   const [editingClaim, setEditingClaim] = useState<DynamicClaim | null>(null);
-  const [policyNumber, setPolicyNumber] = useState('POL-OMNI-2026-9081');
+  const [policyNumber, setPolicyNumber] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [incidentDesc, setIncidentDesc] = useState('');
   const [status, setStatus] = useState<ClaimStatus>('TRIAGE_PENDING');
   const [netPayout, setNetPayout] = useState('650');
   const [fraudScore, setFraudScore] = useState('12');
-  const [adjuster, setAdjuster] = useState('Sarah Jenkins');
+  const [adjuster, setAdjuster] = useState('');
 
   const policies = visiblePolicies;
   const canUpdateClaims = hasPermission('claims:update');
@@ -68,35 +79,35 @@ export default function ClaimsQueuePage() {
         hasAutoOpenedRef.current = true;
         const defaultPol = policies[0];
         setEditingClaim(null);
-        setPolicyNumber(defaultPol?.policyNumber || 'POL-OMNI-2026-9081');
+        setPolicyNumber(defaultPol?.policyNumber || '');
         setVehicle(
           defaultPol
             ? `${defaultPol.vehicleYear} ${defaultPol.vehicleMake} ${defaultPol.vehicleModel} (VIN: ${defaultPol.vehicleVin})`
-            : '2024 Honda Civic Sedan'
+            : ''
         );
         setStatus(canUpdateClaims ? 'TRIAGE_PENDING' : 'SUBMITTED');
         setNetPayout(canUpdateClaims ? '650' : '0');
         setFraudScore(canUpdateClaims ? '12' : '0');
-        setAdjuster(canUpdateClaims ? 'Sarah Jenkins' : 'Autonomous STP');
+        setAdjuster(canUpdateClaims ? defaultAdjuster : 'Autonomous STP');
         setShowModal(true);
       }
     }
-  }, [policies, hasPermission, canUpdateClaims]);
+  }, [policies, hasPermission, canUpdateClaims, defaultAdjuster]);
 
   const openAdd = () => {
     setEditingClaim(null);
     const defaultPol = policies[0];
-    setPolicyNumber(defaultPol?.policyNumber || 'POL-OMNI-2026-9081');
+    setPolicyNumber(defaultPol?.policyNumber || '');
     setVehicle(
       defaultPol
         ? `${defaultPol.vehicleYear} ${defaultPol.vehicleMake} ${defaultPol.vehicleModel} (VIN: ${defaultPol.vehicleVin})`
-        : '2024 Honda Civic Sedan'
+        : ''
     );
     setIncidentDesc('');
     setStatus(canUpdateClaims ? 'TRIAGE_PENDING' : 'SUBMITTED');
     setNetPayout(canUpdateClaims ? '650' : '0');
     setFraudScore(canUpdateClaims ? '12' : '0');
-    setAdjuster(canUpdateClaims ? 'Sarah Jenkins' : 'Autonomous STP');
+    setAdjuster(canUpdateClaims ? defaultAdjuster : 'Autonomous STP');
     setShowModal(true);
   };
 
@@ -160,9 +171,25 @@ export default function ClaimsQueuePage() {
   };
 
   const handleDelete = (claim: DynamicClaim) => {
-    if (confirm(`Delete claim ${claim.claimNumber}? This action cannot be undone.`)) {
-      deleteClaim(claim.id);
-      notify(`Claim ${claim.claimNumber} deleted.`);
+    setDeleteDepError(null);
+    setDeleteTarget(claim);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteDepError(null);
+    const res = await deleteClaim(deleteTarget.id);
+    setDeleteLoading(false);
+    if (res.ok) {
+      showSuccess(`Claim ${deleteTarget.claimNumber} deleted.`);
+      setDeleteTarget(null);
+    } else if (res.errorData?.errorCode === 'DEPENDENCY_EXISTS') {
+      setDeleteDepError(res.errorData);
+    } else {
+      const msg = res.error || 'Failed to delete claim.';
+      setDeleteDepError({ message: msg });
+      showError(msg);
     }
   };
 
@@ -307,6 +334,7 @@ export default function ClaimsQueuePage() {
           data={visibleClaims}
           columns={columns}
           rowKey={(c) => c.id}
+          loading={isStoreLoading}
           actions={rowActions}
           pageSize={25}
           selectable={seesAll}
@@ -462,6 +490,20 @@ export default function ClaimsQueuePage() {
             </div>
           </div>
         )}
+        <ConfirmDeleteModal
+          open={Boolean(deleteTarget)}
+          recordName={deleteTarget?.claimNumber || ''}
+          recordType="Claim"
+          loading={deleteLoading}
+          dependencyError={deleteDepError}
+          onCancel={() => {
+            if (!deleteLoading) {
+              setDeleteTarget(null);
+              setDeleteDepError(null);
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        />
       </div>
     </RequirePageAccess>
   );
