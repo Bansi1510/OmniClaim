@@ -24,6 +24,16 @@ import {
   SlidersHorizontal,
   Palette,
   Lock,
+  BarChart3,
+  GitBranch,
+  Mail,
+  FileCheck2,
+  Upload,
+  KeyRound,
+  Webhook,
+  Flag,
+  Activity,
+  DatabaseBackup,
 } from 'lucide-react';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -43,6 +53,16 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   SlidersHorizontal,
   Palette,
   Lock,
+  BarChart3,
+  GitBranch,
+  Mail,
+  FileCheck2,
+  Upload,
+  KeyRound,
+  Webhook,
+  Flag,
+  Activity,
+  DatabaseBackup,
 };
 
 const FRIENDLY_MENU_LABELS: Record<string, string> = {
@@ -83,7 +103,7 @@ const MASTER_SETUP_ITEMS: Array<{
   { href: '/master-setup/parts', label: 'Parts Catalog', permissions: ['parts:manage', 'parts:update', 'superadmin:access'] },
 ];
 
-const ADMIN_MENU_KEYS = new Set(['master-setup', 'setup-rbac', 'audit-compliance', 'settings-menu']);
+const ADMIN_MENU_KEYS = new Set(['master-setup', 'setup-rbac', 'audit-compliance', 'settings-menu', 'platform-gov']);
 
 const MENU_ORDER: Record<string, number> = {
   apply_policy: 1,
@@ -96,6 +116,9 @@ const MENU_ORDER: Record<string, number> = {
   'setup-rbac': 8,
   'audit-compliance': 9,
   'settings-menu': 10,
+  'analytics-hub': 11,
+  'enterprise-ops': 12,
+  'platform-gov': 13,
 };
 
 export function Sidebar() {

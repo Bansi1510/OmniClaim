@@ -1220,3 +1220,278 @@ model PolicyRenewal {
 
   @@index([policyId])
 }
+
+// ============================================================================
+// ENTERPRISE EXPANSION MODELS (PHASE 2 — ADDITIVE FORWARD-ONLY)
+// ============================================================================
+
+model ExportJob {
+  id           String    @id @default(uuid())
+  userId       String
+  reportType   String    // CLAIMS | POLICIES | FINANCIAL | AI_PERFORMANCE | FRAUD
+  format       String    // CSV | XLSX | PDF
+  filtersJson  Json?
+  status       String    @default("COMPLETED") // QUEUED | PROCESSING | COMPLETED | FAILED
+  rowCount     Int       @default(0)
+  fileKey      String?
+  errorMessage String?
+  createdAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  @@index([userId, createdAt])
+  @@index([reportType, status])
+}
+
+model WorkflowDefinition {
+  id                 String              @id @default(uuid())
+  name               String              @unique
+  workflowType       String              // CLAIM_APPROVAL | POLICY_UNDERWRITING | FRAUD_ESCALATION | POLICY_RENEWAL
+  triggerEvent       String              // CLAIM_SUBMITTED | HIGH_FRAUD_SCORE | POLICY_EXPIRING
+  conditionsJson     Json                // e.g. { minAmount: 5000, minFraudScore: 50 }
+  stagesJson         Json                // [{ stage: 1, name: "Adjuster Review", roleSlug: "CLAIMS_ADJUSTER" }, ...]
+  slaHours           Int                 @default(24)
+  escalationRoleSlug String              @default("SUPER_ADMIN")
+  isActive           Boolean             @default(true)
+  createdById        String?
+  executions         WorkflowExecution[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([workflowType, isActive])
+}
+
+model WorkflowExecution {
+  id               String             @id @default(uuid())
+  workflowId       String
+  workflow         WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  entityType       String             // CLAIM | POLICY | POLICY_APPLICATION
+  entityId         String
+  idempotencyKey   String             @unique
+  currentStage     Int                @default(1)
+  status           String             @default("RUNNING") // RUNNING | COMPLETED | ESCALATED | REJECTED | FAILED
+  assignedRoleSlug String?
+  assignedUserId   String?
+  slaDeadlineAt    DateTime?
+  historyJson      Json               // [{ stage, action, actorId, reason, timestamp }]
+  lastError        String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([entityType, entityId])
+  @@index([status, slaDeadlineAt])
+}
+
+model NotificationTemplate {
+  id            String                 @id @default(uuid())
+  eventKey      String                 // CLAIM_SUBMITTED | CLAIM_SETTLED | POLICY_ISSUED | SECURITY_ALERT
+  channel       String                 // IN_APP | EMAIL | SMS | PUSH
+  language      String                 @default("en") // en | gu | hi
+  subject       String
+  bodyTemplate  String                 @db.Text
+  variablesJson Json?
+  isActive      Boolean                @default(true)
+  deliveries    NotificationDelivery[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@unique([eventKey, channel, language])
+  @@index([eventKey, isActive])
+}
+
+model NotificationDelivery {
+  id              String                @id @default(uuid())
+  templateId      String?
+  template        NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  recipientUserId String
+  channel         String
+  eventKey        String
+  idempotencyKey  String                @unique
+  payloadJson     Json?
+  status          String                @default("SENT") // QUEUED | SENT | FAILED | RETRYING
+  attempts        Int                   @default(1)
+  providerError   String?
+  sentAt          DateTime?
+  createdAt       DateTime              @default(now())
+
+  @@index([recipientUserId, createdAt])
+  @@index([status, channel])
+}
+
+model BackupExecution {
+  id               String    @id @default(uuid())
+  backupType       String    // DATABASE | STORAGE | FULL
+  status           String    @default("VERIFIED") // RUNNING | VERIFIED | FAILED
+  storageLocation  String
+  checksumSha256   String?
+  sizeBytes        Int       @default(0)
+  rpoTargetMinutes Int       @default(15)
+  rtoTargetMinutes Int       @default(60)
+  verifiedAt       DateTime?
+  notes            String?
+  triggeredById    String?
+  createdAt        DateTime  @default(now())
+
+  @@index([backupType, createdAt])
+}
+
+model ApiKey {
+  id              String    @id @default(uuid())
+  name            String
+  keyPrefix       String
+  keyHash         String    @unique
+  permissionsJson Json
+  rateLimitPerMin Int       @default(120)
+  isActive        Boolean   @default(true)
+  lastUsedAt      DateTime?
+  expiresAt       DateTime?
+  createdById     String
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([isActive, createdById])
+}
+
+model WebhookEndpoint {
+  id          String            @id @default(uuid())
+  name        String
+  url         String
+  eventsJson  Json              // ["claim.submitted", "claim.settled", ...]
+  secretHash  String
+  isActive    Boolean           @default(true)
+  maxRetries  Int               @default(3)
+  createdById String
+  deliveries  WebhookDelivery[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([isActive])
+}
+
+model WebhookDelivery {
+  id             String          @id @default(uuid())
+  endpointId     String
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  eventType      String
+  idempotencyKey String          @unique
+  payloadJson    Json
+  status         String          @default("QUEUED") // QUEUED | DELIVERED | FAILED | DEAD_LETTER
+  attempts       Int             @default(0)
+  responseStatus Int?
+  lastError      String?
+  nextRetryAt    DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@index([endpointId, status])
+}
+
+model ManagedDocument {
+  id              String            @id @default(uuid())
+  entityType      String            // CLAIM | POLICY | USER
+  entityId        String
+  title           String
+  category        String            // IDENTITY | POLICY_DOC | EVIDENCE | INVOICE | OTHER
+  currentVersion  Int               @default(1)
+  status          String            @default("PENDING") // PENDING | VERIFIED | REJECTED | EXPIRED | REPLACED
+  expiresAt       DateTime?
+  retentionUntil  DateTime?
+  uploadedById    String
+  verifiedById    String?
+  verifiedAt      DateTime?
+  rejectionReason String?
+  versions        DocumentVersion[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([entityType, entityId])
+  @@index([status, expiresAt])
+}
+
+model DocumentVersion {
+  id             String          @id @default(uuid())
+  documentId     String
+  document       ManagedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+  sha256Checksum String
+  uploadedById   String
+  createdAt      DateTime        @default(now())
+
+  @@unique([documentId, versionNumber])
+}
+
+model FraudInvestigation {
+  id             String                   @id @default(uuid())
+  caseNumber     String                   @unique
+  claimId        String
+  scorecardId    String?
+  status         String                   @default("OPEN") // OPEN | IN_REVIEW | ESCALATED | CONFIRMED_FRAUD | CLEARED
+  assignedToId   String?
+  findings       String?                  @db.Text
+  humanDecision  String?                  // CONFIRMED_FRAUD | FALSE_POSITIVE | CLEARED
+  overrideReason String?
+  decidedById    String?
+  decidedAt      DateTime?
+  notes          FraudInvestigationNote[]
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@index([claimId, status])
+  @@index([assignedToId])
+}
+
+model FraudInvestigationNote {
+  id              String             @id @default(uuid())
+  investigationId String
+  investigation   FraudInvestigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  authorId        String
+  note            String             @db.Text
+  evidenceIdsJson Json?
+  createdAt       DateTime           @default(now())
+
+  @@index([investigationId])
+}
+
+model FeatureFlag {
+  id               String   @id @default(uuid())
+  key              String   @unique
+  name             String
+  description      String?
+  isEnabled        Boolean  @default(false)
+  rolloutPercent   Int      @default(100)
+  allowedRolesJson Json?
+  environment      String   @default("all") // all | development | staging | production
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model SystemConfigHistory {
+  id            String   @id @default(uuid())
+  settingKey    String
+  previousValue String?  @db.Text
+  newValue      String   @db.Text
+  changedById   String
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([settingKey, createdAt])
+}
+
+model ImportJob {
+  id          String   @id @default(uuid())
+  entityType  String   // PARTS | GARAGES | USERS | POLICIES
+  fileName    String
+  status      String   @default("VALIDATED") // VALIDATED | IMPORTED | FAILED
+  totalRows   Int      @default(0)
+  successRows Int      @default(0)
+  errorRows   Int      @default(0)
+  errorsJson  Json?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, createdAt])
+}

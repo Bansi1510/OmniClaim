@@ -13,8 +13,10 @@ All TypeScript monorepo builds, API unit/integration Jest suites, database forwa
 | --- | --- | --- | --- |
 | **Database Migration & Client** | `prisma migrate deploy` & `prisma generate` | **PASS** (exit `0`) | **16** forward-only migrations total (latest: `20261204000000_ai_jobs_storage_policy_versioning`); **50** Prisma models, **18** enums |
 | **Incremental Seeder** | `pnpm --filter @omniclaim/database seeder:incremental` | **PASS** (exit `0`) | Executed `04-settings-theme-password.seeder.js` (`3` permissions & `3` menus seeded) |
-| **Monorepo Build** | `pnpm build` | **PASS** (`4/4` tasks, `0` errors) | **28/28** Next.js routes compiled (including `/settings`, `/settings/theme-setup`, `/settings/change-password`) on default port `2211` with `devextreme@26.1.7` |
-| **API Unit & Integration Tests** | `pnpm --filter @omniclaim/api test` | **PASS** (`12/12` suites, `74/74` tests) | Re-executed after Settings menu/permissions update; `0` failed, `0` skipped |
+| **Monorepo Build (`api` + `web`)** | `pnpm --filter @omniclaim/api build` & `pnpm --filter @omniclaim/web build` | **PASS** (`0` errors) | **39/39** Next.js routes compiled (all 11 new enterprise pages + 28 existing) on port `2211` |
+| **API Unit & Integration Tests** | `pnpm --filter @omniclaim/api test` | **PASS** (**13/13** suites, **81/81** tests) | Includes `enterprise-features.spec.ts` (7 tests) + `production-readiness.spec.ts` (10 tests); `0` failed, `0` skipped |
+| **AI Service Python Tests** | `py -m pytest` (`apps/ai-service`) | **PARTIAL / FAILED** (`1 passed, 1 failed`) | `test_feature_embedding_dimensions` failed: `ModuleNotFoundError: No module named 'numpy'` |
+| **Enterprise RBAC Seeder (`05`)** | `pnpm --filter @omniclaim/database seeder:incremental` | **BLOCKED (Offline DNS)** | `ep-lucky-block-bdd6zwn5-pooler.c-8.us-east-2.aws.neon.tech:5432` unreachable from host |
 | **Live Health & Route Smoke Check** | `Invoke-WebRequest` across API `4000` & Web `2211` | **PASS** (`15/15` HTTP `200`) | `/api/v1/health/live`, `/api/v1/health/ready`, `/`, `/login`, `/claims`, `/policies`, `/underwriting`, `/ledger`, `/audit`, `/admin/*`, `/super-admin`, `/settings/*` |
 | **Live Full-Stack E2E** | `verify_full_project_e2e.js` | **PASS** (`70/70` checks, `0` failed) | Executed against live API (`http://localhost:4000`), Web (`http://localhost:2211`), and Neon PostgreSQL |
 | **AI Service (`apps/ai-service`)** | `pytest` | **NOT RUN LOCALLY** | Python runtime is not installed on this Windows host |

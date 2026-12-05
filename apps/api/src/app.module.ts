@@ -1,6 +1,7 @@
 import { Module, NestModule, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './modules/prisma/prisma.module';
+import { SequelizeModule } from './modules/sequelize/sequelize.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -21,6 +22,14 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { StorageModule } from './modules/storage/storage.module';
 import { AiJobsModule } from './modules/ai-jobs/ai-jobs.module';
 import { HealthModule } from './modules/health/health.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { EnterpriseOpsModule } from './modules/enterprise-ops/enterprise-ops.module';
+import { WorkflowsModule } from './modules/workflows/workflows.module';
+import { CommunicationsModule } from './modules/communications/communications.module';
+import { IntegrationsModule } from './modules/integrations/integrations.module';
+import { SecurityModule } from './modules/security/security.module';
+import { BackupModule } from './modules/backup/backup.module';
+import { DocumentsModule } from './modules/documents/documents.module';
 
 @Module({
   imports: [
@@ -29,6 +38,7 @@ import { HealthModule } from './modules/health/health.module';
       envFilePath: ['.env.local', '.env'],
     }),
     PrismaModule,
+    SequelizeModule,
     RedisModule,
     AuthModule,
     AuditModule,
@@ -48,6 +58,14 @@ import { HealthModule } from './modules/health/health.module';
     StorageModule,
     AiJobsModule,
     HealthModule,
+    AnalyticsModule,
+    EnterpriseOpsModule,
+    WorkflowsModule,
+    CommunicationsModule,
+    IntegrationsModule,
+    DocumentsModule,
+    SecurityModule,
+    BackupModule,
   ],
 })
 export class AppModule implements NestModule {

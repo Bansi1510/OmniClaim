@@ -21,7 +21,7 @@
     "seeder:menus": "node seeders/01-menus.seeder.js",
     "seeder:permissions": "node seeders/02-permissions.seeder.js",
     "seeder:run": "node seeders/run-seeders.js",
-    "seeder:incremental": "node seeders/run-incremental.js",
+    "seeder:incremental": "node --env-file=.env seeders/run-incremental.js",
     "seeder:reset-run": "node seeders/run-seeders.js --reset-raw",
     "db:setup": "prisma generate && prisma migrate deploy && tsx --env-file=.env prisma/seed.ts",
     "db:studio": "prisma studio",
@@ -29,12 +29,15 @@
   },
   "dependencies": {
     "@prisma/client": "^6.3.1",
-    "decimal.js": "^10.5.0"
+    "decimal.js": "^10.5.0",
+    "pg": "^8.23.1",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.8"
   },
   "devDependencies": {
+    "@types/node": "^22.10.7",
     "prisma": "^6.3.1",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "@types/node": "^22.10.7"
+    "typescript": "^5.7.2"
   }
 }

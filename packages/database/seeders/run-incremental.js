@@ -44,9 +44,15 @@ async function main() {
       if (!force && !fileArg && applied.has(file)) {
         continue;
       }
-      const mod = require(path.join(SEEDERS_DIR, file));
+      const fullPath = path.join(SEEDERS_DIR, file);
+      const src = fs.readFileSync(fullPath, 'utf8');
+      if (!src.includes('module.exports')) {
+        console.log(`⏭ Skipping legacy standalone seeder ${file}`);
+        continue;
+      }
+      const mod = require(fullPath);
       if (typeof mod.run !== 'function') {
-        console.log(`⏭ Skipping ${file} (no exported run(prisma) function; run directly with node seeders/${file})`);
+        console.log(`⏭ Skipping ${file} (no exported run(prisma) function)`);
         continue;
       }
       console.log(`▶ Running seeder: ${file}`);

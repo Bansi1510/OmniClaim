@@ -503,17 +503,19 @@ export class AuditService {
    * without ever failing the caller.
    */
   async recordActivity(entry: {
-    method: string;
-    path: string;
+    method?: string;
+    path?: string;
     routePattern?: string | null;
-    module: string;
+    module?: string;
     entityType?: string | null;
     entityId?: string | null;
     action: string;
-    statusCode: number;
-    success: boolean;
-    durationMs: number;
-    actor: AuditActorInfo;
+    statusCode?: number;
+    success?: boolean;
+    durationMs?: number;
+    actor?: AuditActorInfo;
+    userId?: string | null;
+    metadata?: Record<string, unknown> | null;
     ipAddress?: string | null;
     userAgent?: string | null;
     queryParams?: unknown;
@@ -529,8 +531,21 @@ export class AuditService {
       const retentionUntil = new Date(
         createdAt.getTime() + DEFAULT_AUDIT_RETENTION_YEARS * 365 * 24 * 60 * 60 * 1000,
       );
-      const normalizedMethod = entry.method.toUpperCase();
-      const normalizedPath = entry.path.slice(0, 500);
+      const normalizedMethod = (entry.method || 'POST').toUpperCase();
+      const normalizedPath = (entry.path || `/api/v1/${(entry.entityType || 'system').toLowerCase()}`).slice(0, 500);
+      const resolvedModule = entry.module || entry.entityType || 'ENTERPRISE';
+      const resolvedStatus = entry.statusCode ?? 200;
+      const resolvedSuccess = entry.success ?? true;
+      const resolvedDuration = entry.durationMs ?? 0;
+      const resolvedActor: AuditActorInfo = entry.actor || {
+        userId: entry.userId || null,
+        username: null,
+        userEmail: null,
+        userFullName: null,
+        userRole: null,
+        isMasterLogin: false,
+      };
+      const resolvedNewValues = entry.newValues ?? entry.metadata ?? null;
 
       const buildCreateData = (sequenceNo: number, previousHash: string) => {
         const entryHash = computeSystemActivityAuditHash({
@@ -539,15 +554,15 @@ export class AuditService {
           id,
           method: normalizedMethod,
           path: normalizedPath,
-          module: entry.module,
+          module: resolvedModule,
           entityType: entry.entityType || null,
           entityId: entry.entityId || null,
           action: entry.action,
-          statusCode: entry.statusCode,
-          success: entry.success,
-          userId: entry.actor.userId,
-          username: entry.actor.username,
-          isMasterLogin: entry.actor.isMasterLogin,
+          statusCode: resolvedStatus,
+          success: resolvedSuccess,
+          userId: resolvedActor.userId,
+          username: resolvedActor.username,
+          isMasterLogin: resolvedActor.isMasterLogin,
           createdAt,
         });
 
@@ -556,19 +571,19 @@ export class AuditService {
           method: normalizedMethod,
           path: normalizedPath,
           routePattern: entry.routePattern?.slice(0, 250) || null,
-          module: entry.module,
+          module: resolvedModule,
           entityType: entry.entityType || null,
           entityId: entry.entityId || null,
           action: entry.action,
-          statusCode: entry.statusCode,
-          success: entry.success,
-          durationMs: Math.max(0, Math.round(entry.durationMs)),
-          userId: entry.actor.userId,
-          username: entry.actor.username,
-          userEmail: entry.actor.userEmail,
-          userFullName: entry.actor.userFullName,
-          userRole: entry.actor.userRole,
-          isMasterLogin: entry.actor.isMasterLogin,
+          statusCode: resolvedStatus,
+          success: resolvedSuccess,
+          durationMs: Math.max(0, Math.round(resolvedDuration)),
+          userId: resolvedActor.userId,
+          username: resolvedActor.username,
+          userEmail: resolvedActor.userEmail,
+          userFullName: resolvedActor.userFullName,
+          userRole: resolvedActor.userRole,
+          isMasterLogin: resolvedActor.isMasterLogin,
           ipAddress: entry.ipAddress || null,
           userAgent: entry.userAgent ? entry.userAgent.slice(0, 250) : null,
           queryParams:
@@ -580,7 +595,7 @@ export class AuditService {
               ? (this.sanitizeValue(entry.requestBody) as any)
               : undefined,
           oldValues: entry.oldValues ? (entry.oldValues as any) : undefined,
-          newValues: entry.newValues ? (entry.newValues as any) : undefined,
+          newValues: resolvedNewValues ? (this.sanitizeValue(resolvedNewValues) as any) : undefined,
           changedFields:
             entry.changedFields && entry.changedFields.length > 0
               ? (entry.changedFields as any)
